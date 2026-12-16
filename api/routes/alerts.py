@@ -74,8 +74,8 @@ async def create_alert(
 ):
     """Create a new alert."""
     try:
-        severity = Severity[alert_data.severity.lower()]
-    except KeyError:
+        severity = Severity(alert_data.severity.lower())
+    except ValueError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Invalid severity: {alert_data.severity}"
@@ -124,8 +124,8 @@ async def list_alerts(
     sev_filter = None
     if severity:
         try:
-            sev_filter = Severity[severity.lower()]
-        except KeyError:
+            sev_filter = Severity(severity.lower())
+        except ValueError:
             pass
     
     alerts = AlertCRUD.get_all(db, skip, limit, sev_filter, acknowledged)
@@ -193,11 +193,11 @@ async def get_alert_stats(
     stats = {
         'total': len(all_alerts),
         'unacknowledged': len([a for a in all_alerts if not a.acknowledged]),
-        'critical': len([a for a in all_alerts if a.severity == Severity.critical]),
-        'high': len([a for a in all_alerts if a.severity == Severity.high]),
-        'medium': len([a for a in all_alerts if a.severity == Severity.medium]),
-        'low': len([a for a in all_alerts if a.severity == Severity.low]),
-        'info': len([a for a in all_alerts if a.severity == Severity.info]),
+        'critical': len([a for a in all_alerts if a.severity == Severity.CRITICAL]),
+        'high': len([a for a in all_alerts if a.severity == Severity.HIGH]),
+        'medium': len([a for a in all_alerts if a.severity == Severity.MEDIUM]),
+        'low': len([a for a in all_alerts if a.severity == Severity.LOW]),
+        'info': len([a for a in all_alerts if a.severity == Severity.INFO]),
     }
     
     return AlertStats(**stats)

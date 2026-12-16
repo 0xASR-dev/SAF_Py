@@ -93,19 +93,19 @@ async def get_dashboard_stats(
         total_findings = db.query(func.count(Finding.id)).filter(Finding.scan_id.in_(user_scan_ids)).scalar()
         critical_findings = db.query(func.count(Finding.id)).filter(
             Finding.scan_id.in_(user_scan_ids),
-            Finding.severity == Severity.critical
+            Finding.severity == Severity.CRITICAL
         ).scalar()
         high_findings = db.query(func.count(Finding.id)).filter(
             Finding.scan_id.in_(user_scan_ids),
-            Finding.severity == Severity.high
+            Finding.severity == Severity.HIGH
         ).scalar()
         medium_findings = db.query(func.count(Finding.id)).filter(
             Finding.scan_id.in_(user_scan_ids),
-            Finding.severity == Severity.medium
+            Finding.severity == Severity.MEDIUM
         ).scalar()
         low_findings = db.query(func.count(Finding.id)).filter(
             Finding.scan_id.in_(user_scan_ids),
-            Finding.severity == Severity.low
+            Finding.severity == Severity.LOW
         ).scalar()
     else:
         total_findings = critical_findings = high_findings = medium_findings = low_findings = 0
@@ -175,27 +175,27 @@ async def get_severity_distribution(
     
     critical = db.query(func.count(Finding.id)).filter(
         Finding.scan_id.in_(user_scan_ids),
-        Finding.severity == Severity.critical
+        Finding.severity == Severity.CRITICAL
     ).scalar() or 0
     
     high = db.query(func.count(Finding.id)).filter(
         Finding.scan_id.in_(user_scan_ids),
-        Finding.severity == Severity.high
+        Finding.severity == Severity.HIGH
     ).scalar() or 0
     
     medium = db.query(func.count(Finding.id)).filter(
         Finding.scan_id.in_(user_scan_ids),
-        Finding.severity == Severity.medium
+        Finding.severity == Severity.MEDIUM
     ).scalar() or 0
     
     low = db.query(func.count(Finding.id)).filter(
         Finding.scan_id.in_(user_scan_ids),
-        Finding.severity == Severity.low
+        Finding.severity == Severity.LOW
     ).scalar() or 0
     
     info = db.query(func.count(Finding.id)).filter(
         Finding.scan_id.in_(user_scan_ids),
-        Finding.severity == Severity.info
+        Finding.severity == Severity.INFO
     ).scalar() or 0
     
     return SeverityDistribution(

@@ -301,14 +301,14 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
 
 ## 9. Recommended next 5 items
 
-### 1. Version control baseline (backlog #2) — DONE 2026-12-16 (repo initialised on `main`, `.gitignore` added, 84 files staged, verified no `.env`/`*.db`/venv/node_modules/report files staged; first commit pending user approval)
+### 1. Version control baseline (backlog #2) — DONE 2026-12-16 (repo initialised on `main`, `.gitignore` added, 84 files staged, verified no `.env`/`*.db`/venv/node_modules/report files staged; first commit `ab59785`)
 - **Goal:** put the project under git without leaking secrets.
 - **Files:** new `.gitignore`. Consider moving `fullreport.*` out of the root.
 - **Approach:** `git init`. Ignore `.env`, `.venv/`, `__pycache__/`, `*.db`, `frontend/node_modules/`, `frontend/dist/`, `data/reports/*` and `data/alerts.log`. Check `git status` before the first commit.
 - **Done when:** `git status` shows no `.env`, database or virtualenv files, and the first commit contains only source, docs and sample logs.
 - **Risks:** the credentials in `.env` were never committed, so there is nothing to rotate. Rotate them anyway if they were ever shared.
 
-### 2. Severity enum fix (backlog #1, #18)
+### 2. Severity enum fix (backlog #1, #18) — DONE 2026-12-16 (lookups by value in `alerts.py`, `dashboard.py`, `scans.py`; status filter via `ScanCRUD.get_user_scans(status=...)`; 9 tests in `tests/test_api_severity.py` call routes directly, so no `httpx` needed; HTTP smoke test: dashboard 200, alert create 201, findings stored as high/medium, filters work)
 - **Goal:** dashboard stats work, alerts can be created, findings keep their real severity, filters work.
 - **Files:** `api/routes/dashboard.py`, `api/routes/alerts.py`, `api/routes/scans.py`.
 - **Approach:** convert by value (`Severity(s.lower())`), which accepts "critical"/"CRITICAL", and replace `Severity.critical` with `Severity.CRITICAL`. Apply `scan_status` in `list_scans` through `ScanCRUD`.

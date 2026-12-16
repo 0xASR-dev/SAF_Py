@@ -109,12 +109,12 @@ class ScanCRUD:
     
     @staticmethod
     def get_user_scans(db: Session, user_id: int, skip: int = 0, 
-                       limit: int = 50) -> List[Scan]:
-        """Get scans for a user."""
-        return db.query(Scan)\
-            .filter(Scan.user_id == user_id)\
-            .order_by(desc(Scan.created_at))\
-            .offset(skip).limit(limit).all()
+                       limit: int = 50, status: ScanStatus = None) -> List[Scan]:
+        """Get scans for a user, optionally filtered by status."""
+        query = db.query(Scan).filter(Scan.user_id == user_id)
+        if status:
+            query = query.filter(Scan.status == status)
+        return query.order_by(desc(Scan.created_at)).offset(skip).limit(limit).all()
     
     @staticmethod
     def get_all(db: Session, skip: int = 0, limit: int = 100,

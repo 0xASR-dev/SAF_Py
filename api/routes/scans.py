@@ -111,8 +111,11 @@ async def execute_scan(scan_id: int, db_session_factory):
         severity_counts = {'CRITICAL': 0, 'HIGH': 0, 'MEDIUM': 0, 'LOW': 0, 'INFO': 0}
         
         for finding_data in findings:
-            severity_str = finding_data.get('severity', 'INFO').upper()
-            severity = getattr(Severity, severity_str.lower(), Severity.INFO)
+            try:
+                severity = Severity(str(finding_data.get('severity', 'info')).lower())
+            except ValueError:
+                severity = Severity.INFO
+            severity_str = severity.name
             
             FindingCRUD.create(
                 db,
@@ -289,8 +292,8 @@ async def list_scans(
             scan_status = ScanStatus[status.upper()]
         except KeyError:
             pass
-    
-    scans = ScanCRUD.get_user_scans(db, current_user.id, skip, limit)
+
+    scans = ScanCRUD.get_user_scans(db, current_user.id, skip, limit, scan_status)
     
     return [
         ScanResponse(
@@ -381,8 +384,8 @@ async def get_scan_findings(
     sev_filter = None
     if severity:
         try:
-            sev_filter = Severity[severity.lower()]
-        except KeyError:
+            sev_filter = Severity(severity.lower())
+        except ValueError:
             pass
     
     findings = FindingCRUD.get_by_scan(db, scan_id, sev_filter)
