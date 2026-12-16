@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from jose import JWTError, jwt
 from passlib.context import CryptContext
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
 from saf_py.database.connection import get_db
@@ -24,7 +24,24 @@ from saf_py.database.models import User
 router = APIRouter()
 
 # Configuration
-SECRET_KEY = os.getenv("SECRET_KEY", "your-secret-key-change-in-production")
+_EXAMPLE_SECRETS = {
+    "",
+    "your-secret-key-change-in-production",
+    "your-super-secret-key-change-in-production",
+}
+
+
+def require_secret_key(value: Optional[str]) -> str:
+    """Refuse to run with a missing or example JWT signing key."""
+    if value is None or value.strip() in _EXAMPLE_SECRETS:
+        raise RuntimeError(
+            "SECRET_KEY is missing or still the example value. Set it in .env, e.g. "
+            "python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+        )
+    return value
+
+
+SECRET_KEY = require_secret_key(os.getenv("SECRET_KEY"))
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30"))
 
@@ -71,6 +88,15 @@ class UserResponse(BaseModel):
 class UserLogin(BaseModel):
     username: str
     password: str
+
+
+class UserUpdate(BaseModel):
+    full_name: Optional[str] = None
+
+
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8)
 
 
 # ============== Helper Functions ==============
@@ -230,14 +256,14 @@ async def get_me(current_user: User = Depends(get_current_user)):
 
 @router.put("/me", response_model=UserResponse)
 async def update_me(
-    full_name: Optional[str] = None,
+    update: UserUpdate,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """Update current user info."""
     updates = {}
-    if full_name is not None:
-        updates['full_name'] = full_name
+    if update.full_name is not None:
+        updates['full_name'] = update.full_name
     
     if updates:
         user = UserCRUD.update(db, current_user.id, **updates)
@@ -248,19 +274,18 @@ async def update_me(
 
 @router.post("/change-password")
 async def change_password(
-    current_password: str,
-    new_password: str,
+    body: PasswordChange,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Change user password."""
-    if not verify_password(current_password, current_user.hashed_password):
+    """Change user password (sent in the JSON body, never the URL)."""
+    if not verify_password(body.current_password, current_user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Current password is incorrect"
         )
-    
-    hashed_password = get_password_hash(new_password)
+
+    hashed_password = get_password_hash(body.new_password)
     UserCRUD.update(db, current_user.id, hashed_password=hashed_password)
     
     return {"message": "Password updated successfully"}

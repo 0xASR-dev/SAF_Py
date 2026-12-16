@@ -64,6 +64,18 @@ class AlertStats(BaseModel):
     info: int
 
 
+# ============== Helpers ==============
+
+def get_owned_alert(db: Session, alert_id: int, user: User):
+    """Return the alert if it exists and belongs to user (or user is admin)."""
+    alert = AlertCRUD.get_by_id(db, alert_id)
+    if not alert:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found")
+    if alert.user_id != user.id and not user.is_admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+    return alert
+
+
 # ============== Routes ==============
 
 @router.post("/", response_model=AlertResponse, status_code=status.HTTP_201_CREATED)
@@ -90,7 +102,8 @@ async def create_alert(
         source=alert_data.source,
         extra_data=alert_data.extra_data,
         finding_id=alert_data.finding_id,
-        scan_id=alert_data.scan_id
+        scan_id=alert_data.scan_id,
+        user_id=current_user.id
     )
     
     return AlertResponse(
@@ -128,7 +141,7 @@ async def list_alerts(
         except ValueError:
             pass
     
-    alerts = AlertCRUD.get_all(db, skip, limit, sev_filter, acknowledged)
+    alerts = AlertCRUD.get_all(db, skip, limit, sev_filter, acknowledged, user_id=current_user.id)
     
     return [
         AlertResponse(
@@ -159,7 +172,7 @@ async def list_unacknowledged(
     db: Session = Depends(get_db)
 ):
     """List unacknowledged alerts."""
-    alerts = AlertCRUD.get_unacknowledged(db, skip, limit)
+    alerts = AlertCRUD.get_unacknowledged(db, skip, limit, user_id=current_user.id)
     
     return [
         AlertResponse(
@@ -188,7 +201,7 @@ async def get_alert_stats(
     db: Session = Depends(get_db)
 ):
     """Get alert statistics."""
-    all_alerts = AlertCRUD.get_all(db, limit=10000)
+    all_alerts = AlertCRUD.get_all(db, limit=10000, user_id=current_user.id)
     
     stats = {
         'total': len(all_alerts),
@@ -210,13 +223,7 @@ async def get_alert(
     db: Session = Depends(get_db)
 ):
     """Get alert by ID."""
-    alert = AlertCRUD.get_by_id(db, alert_id)
-    
-    if not alert:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Alert not found"
-        )
+    alert = get_owned_alert(db, alert_id, current_user)
     
     return AlertResponse(
         id=alert.id,
@@ -243,13 +250,8 @@ async def acknowledge_alert(
     db: Session = Depends(get_db)
 ):
     """Acknowledge an alert."""
+    get_owned_alert(db, alert_id, current_user)
     alert = AlertCRUD.acknowledge(db, alert_id, current_user.id)
-    
-    if not alert:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Alert not found"
-        )
     
     return AlertResponse(
         id=alert.id,
@@ -276,10 +278,6 @@ async def delete_alert(
     db: Session = Depends(get_db)
 ):
     """Delete an alert."""
-    if not AlertCRUD.delete(db, alert_id):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Alert not found"
-        )
-    
+    get_owned_alert(db, alert_id, current_user)
+    AlertCRUD.delete(db, alert_id)
     return None

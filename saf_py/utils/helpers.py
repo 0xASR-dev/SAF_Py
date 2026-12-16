@@ -5,11 +5,19 @@ Helper Utilities for SAF-Py
 Common utility functions used across the framework.
 """
 
+import ipaddress
 import re
 import socket
 from datetime import datetime
 from pathlib import Path
 from typing import List, Tuple, Optional
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+# Defaults used when config.yaml has no `api:` section
+DEFAULT_ALLOWED_LOG_DIRS = ['data/sample_logs', 'data/logs']
+DEFAULT_ALLOWED_SCAN_NETWORKS = ['127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']
 
 
 def validate_ip(ip: str) -> bool:
@@ -209,3 +217,46 @@ def resolve_hostname(hostname: str) -> Optional[str]:
         return socket.gethostbyname(hostname)
     except socket.gaierror:
         return None
+
+
+def check_log_path(path: str, allowed_dirs: Optional[List[str]] = None) -> str:
+    """
+    Resolve a log file path and require it to sit inside an allowed folder.
+
+    Relative paths (in the path and in allowed_dirs) are taken from the
+    project root. Symlinks and '..' are resolved before the check.
+
+    Returns:
+        The resolved absolute path as a string
+
+    Raises:
+        ValueError: if the path is outside every allowed folder
+    """
+    dirs = allowed_dirs or DEFAULT_ALLOWED_LOG_DIRS
+    allowed = [(PROJECT_ROOT / d).resolve() for d in dirs]
+    candidate = Path(path)
+    if not candidate.is_absolute():
+        candidate = PROJECT_ROOT / candidate
+    resolved = candidate.resolve()
+    if not any(resolved.is_relative_to(d) for d in allowed):
+        raise ValueError(f"Log file must be inside one of: {', '.join(dirs)}")
+    return str(resolved)
+
+
+def check_scan_host(target: str, allowed_networks: Optional[List[str]] = None) -> str:
+    """
+    Require a scan target (IP or hostname) to resolve into an allowed network.
+
+    Raises:
+        ValueError: if the target cannot be resolved or is outside the networks
+    """
+    networks = allowed_networks or DEFAULT_ALLOWED_SCAN_NETWORKS
+    # ponytail: the scanner resolves the hostname again later (DNS-rebinding window);
+    # scan the IP returned here if untrusted DNS ever matters.
+    try:
+        ip = ipaddress.ip_address(socket.gethostbyname(target))
+    except (OSError, UnicodeError, ValueError):
+        raise ValueError(f"Cannot resolve target: {target}")
+    if not any(ip in ipaddress.ip_network(n) for n in networks):
+        raise ValueError(f"Target {target} ({ip}) is not in an allowed network: {', '.join(networks)}")
+    return target

@@ -111,8 +111,9 @@ async def get_dashboard_stats(
         total_findings = critical_findings = high_findings = medium_findings = low_findings = 0
     
     # Alert stats
-    total_alerts = db.query(func.count(Alert.id)).scalar()
-    unacknowledged_alerts = db.query(func.count(Alert.id)).filter(Alert.acknowledged == False).scalar()
+    own_alerts = db.query(func.count(Alert.id)).filter(Alert.user_id == current_user.id)
+    total_alerts = own_alerts.scalar()
+    unacknowledged_alerts = own_alerts.filter(Alert.acknowledged == False).scalar()
     
     # Average risk score
     avg_risk = db.query(func.avg(Scan.risk_score)).filter(

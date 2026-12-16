@@ -310,7 +310,8 @@ class ReportGenerator(BaseModule):
         
         # Setup Jinja2 if available
         if JINJA2_AVAILABLE:
-            self.jinja_env = Environment(loader=BaseLoader())
+            # Findings carry attacker-controlled text (log lines, banners): always escape
+            self.jinja_env = Environment(loader=BaseLoader(), autoescape=True)
             self.html_template = self.jinja_env.from_string(DEFAULT_HTML_TEMPLATE)
     
     def run(

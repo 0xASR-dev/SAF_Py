@@ -60,3 +60,16 @@ reporting:
     - "html"
   include_executive_summary: true
   include_recommendations: true
+
+# API Security Settings
+api:
+  # Log analysis scans may only read files inside these folders (relative to project root)
+  allowed_log_dirs:
+    - "data/sample_logs"
+    - "data/logs"
+  # Port, vulnerability and full scans may only target hosts in these networks
+  allowed_scan_networks:
+    - "127.0.0.0/8"
+    - "10.0.0.0/8"
+    - "172.16.0.0/12"
+    - "192.168.0.0/16"

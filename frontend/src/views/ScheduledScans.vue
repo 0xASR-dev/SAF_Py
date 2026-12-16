@@ -131,6 +131,7 @@ const createSchedule = async () => {
     await fetchSchedules()
   } catch (error) {
     console.error('Failed to create schedule:', error)
+    alert(error.response?.data?.detail || 'Failed to create schedule')
   }
 }
 

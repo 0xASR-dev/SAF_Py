@@ -16,6 +16,7 @@ from saf_py.database.connection import get_db
 from saf_py.database.crud import ScheduledScanCRUD
 from saf_py.database.models import User, ScanType
 from api.routes.auth import get_current_user
+from api.routes.scans import validate_target
 
 
 router = APIRouter()
@@ -57,6 +58,21 @@ class ScheduledScanResponse(BaseModel):
         from_attributes = True
 
 
+# ============== Helpers ==============
+
+def get_owned_schedule(db: Session, scheduled_id: int, user: User):
+    """Return the scheduled scan if it exists and belongs to user (or user is admin)."""
+    scheduled = ScheduledScanCRUD.get_by_id(db, scheduled_id)
+    if not scheduled:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Scheduled scan not found"
+        )
+    if scheduled.user_id != user.id and not user.is_admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+    return scheduled
+
+
 # ============== Routes ==============
 
 @router.post("/", response_model=ScheduledScanResponse, status_code=status.HTTP_201_CREATED)
@@ -82,11 +98,13 @@ async def create_scheduled_scan(
             detail="Invalid cron expression. Expected 5 parts: minute hour day month weekday"
         )
     
+    target = validate_target(scan_type, scan_data.target, scan_data.config)
+    
     scheduled = ScheduledScanCRUD.create(
         db,
         name=scan_data.name,
         scan_type=scan_type,
-        target=scan_data.target,
+        target=target,
         cron_expression=scan_data.cron_expression,
         user_id=current_user.id,
         config=scan_data.config
@@ -117,10 +135,9 @@ async def list_scheduled_scans(
     db: Session = Depends(get_db)
 ):
     """List scheduled scans."""
-    if active_only:
-        scheduled_scans = ScheduledScanCRUD.get_active(db)
-    else:
-        scheduled_scans = ScheduledScanCRUD.get_all(db, skip, limit)
+    scheduled_scans = ScheduledScanCRUD.get_all(
+        db, skip, limit, user_id=current_user.id, active_only=active_only
+    )
     
     return [
         ScheduledScanResponse(
@@ -148,13 +165,7 @@ async def get_scheduled_scan(
     db: Session = Depends(get_db)
 ):
     """Get scheduled scan by ID."""
-    scheduled = ScheduledScanCRUD.get_by_id(db, scheduled_id)
-    
-    if not scheduled:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Scheduled scan not found"
-        )
+    scheduled = get_owned_schedule(db, scheduled_id, current_user)
     
     return ScheduledScanResponse(
         id=scheduled.id,
@@ -180,15 +191,15 @@ async def update_scheduled_scan(
     db: Session = Depends(get_db)
 ):
     """Update a scheduled scan."""
-    scheduled = ScheduledScanCRUD.get_by_id(db, scheduled_id)
-    
-    if not scheduled:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Scheduled scan not found"
-        )
+    scheduled = get_owned_schedule(db, scheduled_id, current_user)
     
     update_dict = update_data.model_dump(exclude_unset=True)
+    
+    if 'target' in update_dict or 'config' in update_dict:
+        config = update_dict.get('config', scheduled.config)
+        update_dict['target'] = validate_target(
+            scheduled.scan_type, update_dict.get('target', scheduled.target), config
+        )
     
     if update_dict:
         scheduled = ScheduledScanCRUD.update(db, scheduled_id, **update_dict)
@@ -216,13 +227,8 @@ async def toggle_scheduled_scan(
     db: Session = Depends(get_db)
 ):
     """Toggle scheduled scan active status."""
+    get_owned_schedule(db, scheduled_id, current_user)
     scheduled = ScheduledScanCRUD.toggle_active(db, scheduled_id)
-    
-    if not scheduled:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Scheduled scan not found"
-        )
     
     return ScheduledScanResponse(
         id=scheduled.id,
@@ -247,10 +253,6 @@ async def delete_scheduled_scan(
     db: Session = Depends(get_db)
 ):
     """Delete a scheduled scan."""
-    if not ScheduledScanCRUD.delete(db, scheduled_id):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Scheduled scan not found"
-        )
-    
+    get_owned_schedule(db, scheduled_id, current_user)
+    ScheduledScanCRUD.delete(db, scheduled_id)
     return None

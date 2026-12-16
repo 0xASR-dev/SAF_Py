@@ -250,9 +250,10 @@ class AlertCRUD:
     @staticmethod
     def create(db: Session, title: str, message: str, severity: Severity,
                category: str = None, source: str = None, extra_data: Dict = None,
-               finding_id: int = None, scan_id: int = None) -> Alert:
+               finding_id: int = None, scan_id: int = None, user_id: int = None) -> Alert:
         """Create a new alert."""
         alert = Alert(
+            user_id=user_id,
             title=title,
             message=message,
             severity=severity,
@@ -273,18 +274,19 @@ class AlertCRUD:
         return db.query(Alert).filter(Alert.id == alert_id).first()
     
     @staticmethod
-    def get_unacknowledged(db: Session, skip: int = 0, limit: int = 100) -> List[Alert]:
-        """Get unacknowledged alerts."""
-        return db.query(Alert)\
-            .filter(Alert.acknowledged == False)\
-            .order_by(desc(Alert.created_at))\
-            .offset(skip).limit(limit).all()
-    
+    def get_unacknowledged(db: Session, skip: int = 0, limit: int = 100,
+                           user_id: int = None) -> List[Alert]:
+        """Get unacknowledged alerts, optionally for one owner."""
+        return AlertCRUD.get_all(db, skip, limit, acknowledged=False, user_id=user_id)
+
     @staticmethod
     def get_all(db: Session, skip: int = 0, limit: int = 100,
-                severity: Severity = None, acknowledged: bool = None) -> List[Alert]:
-        """Get all alerts with filters."""
+                severity: Severity = None, acknowledged: bool = None,
+                user_id: int = None) -> List[Alert]:
+        """Get all alerts with filters, optionally for one owner."""
         query = db.query(Alert)
+        if user_id is not None:
+            query = query.filter(Alert.user_id == user_id)
         if severity:
             query = query.filter(Alert.severity == severity)
         if acknowledged is not None:
@@ -360,9 +362,15 @@ class ScheduledScanCRUD:
             .all()
     
     @staticmethod
-    def get_all(db: Session, skip: int = 0, limit: int = 100) -> List[ScheduledScan]:
-        """Get all scheduled scans."""
-        return db.query(ScheduledScan).offset(skip).limit(limit).all()
+    def get_all(db: Session, skip: int = 0, limit: int = 100, user_id: int = None,
+                active_only: bool = False) -> List[ScheduledScan]:
+        """Get scheduled scans, optionally for one owner and/or active only."""
+        query = db.query(ScheduledScan)
+        if user_id is not None:
+            query = query.filter(ScheduledScan.user_id == user_id)
+        if active_only:
+            query = query.filter(ScheduledScan.is_active == True)
+        return query.offset(skip).limit(limit).all()
     
     @staticmethod
     def update(db: Session, scheduled_id: int, **kwargs) -> Optional[ScheduledScan]:

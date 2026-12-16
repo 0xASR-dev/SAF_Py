@@ -18,6 +18,8 @@ from saf_py.database.connection import get_db
 from saf_py.database.crud import ScanCRUD, FindingCRUD
 from saf_py.database.models import User, Scan, ScanType, ScanStatus, Severity
 from api.routes.auth import get_current_user
+from saf_py.config.settings import Settings
+from saf_py.utils.helpers import check_log_path, check_scan_host
 
 # Import scan modules
 from saf_py.modules.scanner import PortScanner, VulnerabilityMapper
@@ -27,6 +29,30 @@ from saf_py.modules.ml_engine import AnomalyDetector
 
 
 router = APIRouter()
+
+HOST_SCAN_TYPES = {ScanType.PORT_SCAN, ScanType.VULNERABILITY_SCAN, ScanType.FULL_SCAN}
+
+
+def validate_target(scan_type: ScanType, target: str, config: Optional[dict]) -> str:
+    """
+    Enforce the scan target allowlist from config.yaml (`api:` section).
+
+    Returns the target to store (log paths come back resolved). For full
+    scans, config['log_path'] is checked and resolved in place.
+    Raises HTTP 400 when a target is not allowed.
+    """
+    settings = Settings()
+    log_dirs = settings.get('api.allowed_log_dirs')
+    try:
+        if scan_type == ScanType.LOG_ANALYSIS:
+            return check_log_path(target, log_dirs)
+        if scan_type in HOST_SCAN_TYPES:
+            check_scan_host(target, settings.get('api.allowed_scan_networks'))
+            if scan_type == ScanType.FULL_SCAN and config and config.get('log_path'):
+                config['log_path'] = check_log_path(config['log_path'], log_dirs)
+        return target
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
 # ============== Schemas ==============
@@ -242,13 +268,15 @@ async def create_scan(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Invalid scan type: {scan_data.scan_type}"
         )
-    
+
+    target = validate_target(scan_type, scan_data.target, scan_data.config)
+
     # Create scan record
     scan = ScanCRUD.create(
         db,
         name=scan_data.name,
         scan_type=scan_type,
-        target=scan_data.target,
+        target=target,
         user_id=current_user.id,
         config=scan_data.config
     )
@@ -449,7 +477,13 @@ async def cancel_scan(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Scan not found"
         )
-    
+
+    if scan.user_id != current_user.id and not current_user.is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied"
+        )
+
     if scan.status != ScanStatus.RUNNING:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

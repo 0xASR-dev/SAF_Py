@@ -90,18 +90,18 @@ const showPortsField = computed(() => {
 
 const getPlaceholder = () => {
   if (form.value.scan_type === 'log_analysis') {
-    return '/var/log/auth.log'
+    return 'data/sample_logs/auth.log'
   }
-  return '192.168.1.1 or example.com'
+  return '192.168.1.1 or a private hostname'
 }
 
 const getHelpText = () => {
   const texts = {
-    port_scan: 'IP address or hostname to scan',
-    vulnerability_scan: 'IP address or hostname to scan',
-    log_analysis: 'Path to log file',
+    port_scan: 'Private IP or hostname (allowed networks: config.yaml api.allowed_scan_networks)',
+    vulnerability_scan: 'Private IP or hostname (allowed networks: config.yaml api.allowed_scan_networks)',
+    log_analysis: 'Log file inside data/sample_logs or data/logs',
     network_monitor: 'Target network or leave blank for local',
-    full_scan: 'IP address or hostname for comprehensive scan'
+    full_scan: 'Private IP or hostname for comprehensive scan'
   }
   return texts[form.value.scan_type]
 }

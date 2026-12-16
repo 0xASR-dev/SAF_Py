@@ -179,6 +179,7 @@ class Alert(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     
     # Foreign keys
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)  # owner
     finding_id = Column(Integer, ForeignKey("findings.id"), nullable=True)
     scan_id = Column(Integer, ForeignKey("scans.id"), nullable=True)
     

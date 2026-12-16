@@ -292,6 +292,9 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
 | 34 | Brute-force time window per `config.yaml` | 2 | 2 | 2 | 2.0 | Should | – |
 | 35 | Remove committed artifacts (fullreport.*, data/reports samples) | 1 | 2 | 1 | 2.0 | Should | 2 |
 | 36 | Settings page editable | 1 | 1 | 2 | 0.5 | Could | – |
+| 37 | (found in #3) Passwords over 72 bytes: `get_password_hash` truncates but `verify_password` does not, so such passwords may fail to log in (`auth.py` get_password_hash). Add `max_length=72` or truncate in both | 2 | 2 | 1 | 4.0 | Should (security) | – |
+| 38 | (found in #3) Local `.env` `SECRET_KEY` is shorter than 32 characters; regenerate with `secrets.token_urlsafe(48)` | 3 | 2 | 1 | 6.0 | Must (security, user action) | – |
+| 39 | (found in #3) Document the scan target allowlist (`config.yaml` `api:`) in the README | 2 | 4 | 1 | 8.0 | Must | #6 README |
 | W1 | Alembic migrations / PostgreSQL | – | – | – | – | Won't (now) | SQLite is fine for a demo |
 | W2 | Real packet capture (scapy/pyshark) in API | – | – | – | – | Won't (now) | Needs admin rights; poor demo value |
 | W3 | Refresh tokens / httpOnly cookies | – | – | – | – | Won't (now) | Note it as a known limitation in the README |
@@ -316,7 +319,12 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
 - **Tests:** API tests for each endpoint (needs `httpx`); a unit test that `execute_scan` stores the right severity.
 - **Risks:** existing rows in `data/saf_py.db` stay as `info` (historical data). Re-run scans to refresh them.
 
-### 3. Security hardening pack (backlog #3, #7, #8, #14, #19)
+### 3. Security hardening pack (backlog #3, #7, #8, #14, #19) — DONE 2026-12-16
+- Done: report autoescape; `Alert.user_id` + owner checks on alerts, scheduled scans and scan cancel (403 for others, admins exempt); dashboard alert counts scoped; `require_secret_key()` refuses missing/example `SECRET_KEY`; `DEBUG` defaults to False; password change and profile update take JSON bodies (new password min 8 chars); target allowlist in `config.yaml` `api:` (log files in `data/sample_logs` or `data/logs`; hosts in 127/8, 10/8, 172.16/12, 192.168/16), applied to scans and scheduled scans (create and update), including `full_scan` `config.log_path`.
+- Decision: allowed log folders narrowed from "anything under `data/`" to `data/sample_logs` and `data/logs`, because `data/` also holds the database (password hashes), `alerts.log` and reports, which log analysis would echo back as evidence.
+- Local DB reset: old file kept as `data/saf_py.backup-20261216.db` (5 users, 3 scans, 31 findings, 0 alerts, 0 schedules). New DB created with the `alerts.user_id` column.
+- Verified: 26 tests in `tests/test_api_security.py` (+ `tests/conftest.py` test env defaults); HTTP smoke test (public IP 400, `../` traversal 400, other user's alert/schedule/cancel 403, password change via body 200); API starts with the real `.env`; build passes.
+- Original plan, kept for reference:
 - **Goal:** close the holes a security-minded reviewer would find within minutes.
 - **Files:** `report_generator.py` (`autoescape=True`); `models.py` (add `Alert.user_id`); `scheduled.py`, `alerts.py`, `scans.py` (owner checks, matching the pattern in `scans.py:333`); `auth.py` (require `SECRET_KEY`; JSON body for password change); `scans.py` + `config.yaml` (allowed log directory and allowed target networks).
 - **Done when:** a second user gets 403/404 on another user's schedules, alerts and cancel. The `<script>` payload in a report renders as text. A log scan outside `data/` is rejected with 400. The API refuses to start without `SECRET_KEY`.
