@@ -1,0 +1,458 @@
+"""
+Scan Routes for SAF-Py API
+==========================
+
+CRUD and execution endpoints for security scans.
+"""
+
+import asyncio
+from datetime import datetime
+from typing import List, Optional
+from enum import Enum
+
+from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from saf_py.database.connection import get_db
+from saf_py.database.crud import ScanCRUD, FindingCRUD
+from saf_py.database.models import User, Scan, ScanType, ScanStatus, Severity
+from api.routes.auth import get_current_user
+
+# Import scan modules
+from saf_py.modules.scanner import PortScanner, VulnerabilityMapper
+from saf_py.modules.log_analyzer import LogParser, ThreatDetector
+from saf_py.modules.network_monitor import TrafficAnalyzer
+from saf_py.modules.ml_engine import AnomalyDetector
+
+
+router = APIRouter()
+
+
+# ============== Schemas ==============
+
+class ScanCreate(BaseModel):
+    name: str
+    scan_type: str  # port_scan, vulnerability_scan, log_analysis, network_monitor, full_scan
+    target: str
+    config: Optional[dict] = None
+
+
+class ScanResponse(BaseModel):
+    id: int
+    name: str
+    scan_type: str
+    status: str
+    target: str
+    config: Optional[dict]
+    total_findings: int
+    critical_count: int
+    high_count: int
+    medium_count: int
+    low_count: int
+    info_count: int
+    risk_score: float
+    created_at: datetime
+    started_at: Optional[datetime]
+    completed_at: Optional[datetime]
+    
+    class Config:
+        from_attributes = True
+
+
+class FindingResponse(BaseModel):
+    id: int
+    title: str
+    description: Optional[str]
+    severity: str
+    category: Optional[str]
+    evidence: Optional[str]
+    recommendation: Optional[str]
+    cve_id: Optional[str]
+    cvss_score: Optional[float]
+    target: Optional[str]
+    port: Optional[int]
+    service: Optional[str]
+    created_at: datetime
+    
+    class Config:
+        from_attributes = True
+
+
+# ============== Background Scan Execution ==============
+
+async def execute_scan(scan_id: int, db_session_factory):
+    """Execute a scan in the background."""
+    db = db_session_factory()
+    
+    try:
+        scan = ScanCRUD.get_by_id(db, scan_id)
+        if not scan:
+            return
+        
+        # Update status to running
+        ScanCRUD.update_status(db, scan_id, ScanStatus.RUNNING)
+        
+        findings = []
+        
+        # Execute based on scan type
+        if scan.scan_type == ScanType.PORT_SCAN:
+            findings = await run_port_scan(scan.target, scan.config or {})
+        elif scan.scan_type == ScanType.VULNERABILITY_SCAN:
+            findings = await run_vulnerability_scan(scan.target, scan.config or {})
+        elif scan.scan_type == ScanType.LOG_ANALYSIS:
+            findings = await run_log_analysis(scan.target, scan.config or {})
+        elif scan.scan_type == ScanType.NETWORK_MONITOR:
+            findings = await run_network_monitor(scan.config or {})
+        elif scan.scan_type == ScanType.FULL_SCAN:
+            findings = await run_full_scan(scan.target, scan.config or {})
+        
+        # Save findings to database
+        severity_counts = {'CRITICAL': 0, 'HIGH': 0, 'MEDIUM': 0, 'LOW': 0, 'INFO': 0}
+        
+        for finding_data in findings:
+            severity_str = finding_data.get('severity', 'INFO').upper()
+            severity = getattr(Severity, severity_str.lower(), Severity.INFO)
+            
+            FindingCRUD.create(
+                db,
+                scan_id=scan_id,
+                title=finding_data.get('title', 'Unknown'),
+                description=finding_data.get('description', ''),
+                severity=severity,
+                category=finding_data.get('category'),
+                evidence=finding_data.get('evidence'),
+                recommendation=finding_data.get('recommendation'),
+                cve_id=finding_data.get('cve_id'),
+                cvss_score=finding_data.get('cvss_score'),
+                target=finding_data.get('target'),
+                port=finding_data.get('port'),
+                service=finding_data.get('service'),
+                extra_data=finding_data.get('extra_data')
+            )
+            
+            severity_counts[severity_str] = severity_counts.get(severity_str, 0) + 1
+        
+        # Calculate risk score
+        risk_score = min(10.0, (
+            severity_counts['CRITICAL'] * 10 +
+            severity_counts['HIGH'] * 7 +
+            severity_counts['MEDIUM'] * 4 +
+            severity_counts['LOW'] * 2 +
+            severity_counts['INFO'] * 0.5
+        ))
+        
+        # Update scan with results
+        ScanCRUD.update_results(db, scan_id, len(findings), severity_counts, risk_score)
+        ScanCRUD.update_status(db, scan_id, ScanStatus.COMPLETED)
+        
+    except Exception as e:
+        print(f"Scan {scan_id} failed: {e}")
+        ScanCRUD.update_status(db, scan_id, ScanStatus.FAILED)
+    finally:
+        db.close()
+
+
+async def run_port_scan(target: str, config: dict) -> list:
+    """Run port scan."""
+    scanner = PortScanner()
+    ports = config.get('ports', '1-1000')
+    results = scanner.run(target=target, ports=ports)
+    
+    findings = []
+    for port_info in results.get('open_ports', []):
+        findings.append({
+            'title': f"Open Port: {port_info['port']}",
+            'description': f"Port {port_info['port']} ({port_info.get('service', 'unknown')}) is open",
+            'severity': 'INFO',
+            'category': 'network',
+            'port': port_info['port'],
+            'service': port_info.get('service'),
+            'target': target
+        })
+    
+    # Run vulnerability mapping
+    vuln_mapper = VulnerabilityMapper()
+    vuln_results = vuln_mapper.run(results)
+    findings.extend(vuln_results.get('vulnerabilities', []))
+    
+    return findings
+
+
+async def run_vulnerability_scan(target: str, config: dict) -> list:
+    """Run vulnerability scan."""
+    return await run_port_scan(target, config)
+
+
+async def run_log_analysis(log_path: str, config: dict) -> list:
+    """Run log analysis."""
+    parser = LogParser()
+    detector = ThreatDetector()
+    
+    parse_results = parser.run(log_path=log_path)
+    if 'error' in parse_results:
+        return []
+    
+    threat_results = detector.run(parse_results)
+    return threat_results.get('findings', [])
+
+
+async def run_network_monitor(config: dict) -> list:
+    """Run network monitoring."""
+    analyzer = TrafficAnalyzer()
+    results = analyzer.run()
+    return results.get('findings', [])
+
+
+async def run_full_scan(target: str, config: dict) -> list:
+    """Run full security scan."""
+    findings = []
+    
+    # Port scan
+    findings.extend(await run_port_scan(target, config))
+    
+    # Network monitor
+    findings.extend(await run_network_monitor(config))
+    
+    # Log analysis if path provided
+    if config.get('log_path'):
+        findings.extend(await run_log_analysis(config['log_path'], config))
+    
+    return findings
+
+
+# ============== Routes ==============
+
+@router.post("/", response_model=ScanResponse, status_code=status.HTTP_201_CREATED)
+async def create_scan(
+    scan_data: ScanCreate,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Create and start a new scan."""
+    # Validate scan type
+    try:
+        scan_type = ScanType[scan_data.scan_type.upper()]
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid scan type: {scan_data.scan_type}"
+        )
+    
+    # Create scan record
+    scan = ScanCRUD.create(
+        db,
+        name=scan_data.name,
+        scan_type=scan_type,
+        target=scan_data.target,
+        user_id=current_user.id,
+        config=scan_data.config
+    )
+    
+    # Start scan in background
+    from saf_py.database.connection import SessionLocal
+    background_tasks.add_task(execute_scan, scan.id, SessionLocal)
+    
+    return ScanResponse(
+        id=scan.id,
+        name=scan.name,
+        scan_type=scan.scan_type.value,
+        status=scan.status.value,
+        target=scan.target,
+        config=scan.config,
+        total_findings=0,
+        critical_count=0,
+        high_count=0,
+        medium_count=0,
+        low_count=0,
+        info_count=0,
+        risk_score=0.0,
+        created_at=scan.created_at,
+        started_at=scan.started_at,
+        completed_at=scan.completed_at
+    )
+
+
+@router.get("/", response_model=List[ScanResponse])
+async def list_scans(
+    skip: int = 0,
+    limit: int = 50,
+    status: Optional[str] = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """List user's scans."""
+    scan_status = None
+    if status:
+        try:
+            scan_status = ScanStatus[status.upper()]
+        except KeyError:
+            pass
+    
+    scans = ScanCRUD.get_user_scans(db, current_user.id, skip, limit)
+    
+    return [
+        ScanResponse(
+            id=s.id,
+            name=s.name,
+            scan_type=s.scan_type.value,
+            status=s.status.value,
+            target=s.target,
+            config=s.config,
+            total_findings=s.total_findings,
+            critical_count=s.critical_count,
+            high_count=s.high_count,
+            medium_count=s.medium_count,
+            low_count=s.low_count,
+            info_count=s.info_count,
+            risk_score=s.risk_score,
+            created_at=s.created_at,
+            started_at=s.started_at,
+            completed_at=s.completed_at
+        )
+        for s in scans
+    ]
+
+
+@router.get("/{scan_id}", response_model=ScanResponse)
+async def get_scan(
+    scan_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Get scan by ID."""
+    scan = ScanCRUD.get_by_id(db, scan_id)
+    
+    if not scan:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Scan not found"
+        )
+    
+    if scan.user_id != current_user.id and not current_user.is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied"
+        )
+    
+    return ScanResponse(
+        id=scan.id,
+        name=scan.name,
+        scan_type=scan.scan_type.value,
+        status=scan.status.value,
+        target=scan.target,
+        config=scan.config,
+        total_findings=scan.total_findings,
+        critical_count=scan.critical_count,
+        high_count=scan.high_count,
+        medium_count=scan.medium_count,
+        low_count=scan.low_count,
+        info_count=scan.info_count,
+        risk_score=scan.risk_score,
+        created_at=scan.created_at,
+        started_at=scan.started_at,
+        completed_at=scan.completed_at
+    )
+
+
+@router.get("/{scan_id}/findings", response_model=List[FindingResponse])
+async def get_scan_findings(
+    scan_id: int,
+    severity: Optional[str] = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Get findings for a scan."""
+    scan = ScanCRUD.get_by_id(db, scan_id)
+    
+    if not scan:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Scan not found"
+        )
+    
+    if scan.user_id != current_user.id and not current_user.is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied"
+        )
+    
+    sev_filter = None
+    if severity:
+        try:
+            sev_filter = Severity[severity.lower()]
+        except KeyError:
+            pass
+    
+    findings = FindingCRUD.get_by_scan(db, scan_id, sev_filter)
+    
+    return [
+        FindingResponse(
+            id=f.id,
+            title=f.title,
+            description=f.description,
+            severity=f.severity.value,
+            category=f.category,
+            evidence=f.evidence,
+            recommendation=f.recommendation,
+            cve_id=f.cve_id,
+            cvss_score=f.cvss_score,
+            target=f.target,
+            port=f.port,
+            service=f.service,
+            created_at=f.created_at
+        )
+        for f in findings
+    ]
+
+
+@router.delete("/{scan_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_scan(
+    scan_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Delete a scan."""
+    scan = ScanCRUD.get_by_id(db, scan_id)
+    
+    if not scan:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Scan not found"
+        )
+    
+    if scan.user_id != current_user.id and not current_user.is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied"
+        )
+    
+    ScanCRUD.delete(db, scan_id)
+    return None
+
+
+@router.post("/{scan_id}/cancel")
+async def cancel_scan(
+    scan_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Cancel a running scan."""
+    scan = ScanCRUD.get_by_id(db, scan_id)
+    
+    if not scan:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Scan not found"
+        )
+    
+    if scan.status != ScanStatus.RUNNING:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Scan is not running"
+        )
+    
+    ScanCRUD.update_status(db, scan_id, ScanStatus.CANCELLED)
+    
+    return {"message": "Scan cancelled"}

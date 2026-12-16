@@ -1,0 +1,113 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  font-family: 'Inter', system-ui, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+}
+
+body {
+  min-height: 100vh;
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #1e293b;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #475569;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}
+
+/* Animations */
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 5px rgba(59, 130, 246, 0.5); }
+  50% { box-shadow: 0 0 20px rgba(59, 130, 246, 0.8); }
+}
+
+.pulse-glow {
+  animation: pulse-glow 2s ease-in-out infinite;
+}
+
+/* Card styles */
+.glass-card {
+  @apply bg-dark-100/80 backdrop-blur-lg border border-white/10 rounded-xl;
+}
+
+/* Button styles */
+.btn-primary {
+  @apply bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-lg 
+         transition-all duration-200 font-medium shadow-lg shadow-primary-600/20;
+}
+
+.btn-secondary {
+  @apply bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-lg 
+         transition-all duration-200 font-medium;
+}
+
+.btn-danger {
+  @apply bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg 
+         transition-all duration-200 font-medium;
+}
+
+/* Input styles */
+.input-field {
+  @apply bg-dark-200 border border-slate-700 rounded-lg px-4 py-2 
+         focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 
+         outline-none transition-all duration-200;
+}
+
+/* Badge styles */
+.badge {
+  @apply px-2 py-1 rounded-full text-xs font-semibold uppercase;
+}
+
+.badge-critical {
+  @apply bg-red-500/20 text-red-400;
+}
+
+.badge-high {
+  @apply bg-orange-500/20 text-orange-400;
+}
+
+.badge-medium {
+  @apply bg-yellow-500/20 text-yellow-400;
+}
+
+.badge-low {
+  @apply bg-green-500/20 text-green-400;
+}
+
+.badge-info {
+  @apply bg-blue-500/20 text-blue-400;
+}
+
+/* Status badges */
+.badge-running {
+  @apply bg-blue-500/20 text-blue-400;
+}
+
+.badge-completed {
+  @apply bg-green-500/20 text-green-400;
+}
+
+.badge-failed {
+  @apply bg-red-500/20 text-red-400;
+}
+
+.badge-pending {
+  @apply bg-gray-500/20 text-gray-400;
+}

@@ -1,0 +1,32 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Runtime data (DB holds user password hashes)
+*.db
+*.sqlite3
+data/alerts.log
+data/reports/*
+
+# Generated reports at repo root
+fullreport.*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

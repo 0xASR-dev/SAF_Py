@@ -1,0 +1,211 @@
+"""
+Helper Utilities for SAF-Py
+===========================
+
+Common utility functions used across the framework.
+"""
+
+import re
+import socket
+from datetime import datetime
+from pathlib import Path
+from typing import List, Tuple, Optional
+
+
+def validate_ip(ip: str) -> bool:
+    """
+    Validate an IP address.
+    
+    Args:
+        ip: IP address string to validate
+        
+    Returns:
+        True if valid, False otherwise
+    """
+    try:
+        socket.inet_aton(ip)
+        return True
+    except socket.error:
+        # Try IPv6
+        try:
+            socket.inet_pton(socket.AF_INET6, ip)
+            return True
+        except socket.error:
+            return False
+
+
+def validate_hostname(hostname: str) -> bool:
+    """
+    Validate a hostname.
+    
+    Args:
+        hostname: Hostname string to validate
+        
+    Returns:
+        True if valid, False otherwise
+    """
+    if len(hostname) > 255:
+        return False
+    if hostname[-1] == ".":
+        hostname = hostname[:-1]
+    allowed = re.compile(r"(?!-)[A-Z\d-]{1,63}(?<!-)$", re.IGNORECASE)
+    return all(allowed.match(x) for x in hostname.split("."))
+
+
+def validate_port_range(port_range: str) -> bool:
+    """
+    Validate a port range string (e.g., '1-1000' or '80,443,8080').
+    
+    Args:
+        port_range: Port range string
+        
+    Returns:
+        True if valid, False otherwise
+    """
+    try:
+        parse_port_range(port_range)
+        return True
+    except ValueError:
+        return False
+
+
+def parse_port_range(port_range: str) -> List[int]:
+    """
+    Parse a port range string into a list of ports.
+    
+    Args:
+        port_range: Port range (e.g., '1-100', '80,443,8080', '1-100,443')
+        
+    Returns:
+        List of port numbers
+        
+    Raises:
+        ValueError: If port range is invalid
+    """
+    ports = set()
+    
+    for part in port_range.split(','):
+        part = part.strip()
+        if '-' in part:
+            start, end = part.split('-', 1)
+            start_port = int(start.strip())
+            end_port = int(end.strip())
+            
+            if not (1 <= start_port <= 65535 and 1 <= end_port <= 65535):
+                raise ValueError(f"Ports must be between 1 and 65535: {part}")
+            if start_port > end_port:
+                raise ValueError(f"Invalid range: {part}")
+            
+            ports.update(range(start_port, end_port + 1))
+        else:
+            port = int(part)
+            if not 1 <= port <= 65535:
+                raise ValueError(f"Port must be between 1 and 65535: {port}")
+            ports.add(port)
+    
+    return sorted(ports)
+
+
+def get_timestamp(format_string: str = '%Y-%m-%d %H:%M:%S') -> str:
+    """
+    Get current timestamp as formatted string.
+    
+    Args:
+        format_string: strftime format string
+        
+    Returns:
+        Formatted timestamp string
+    """
+    return datetime.now().strftime(format_string)
+
+
+def get_iso_timestamp() -> str:
+    """Get current timestamp in ISO format."""
+    return datetime.now().isoformat()
+
+
+def ensure_directory(path: str) -> Path:
+    """
+    Ensure a directory exists, creating it if necessary.
+    
+    Args:
+        path: Directory path
+        
+    Returns:
+        Path object for the directory
+    """
+    dir_path = Path(path)
+    dir_path.mkdir(parents=True, exist_ok=True)
+    return dir_path
+
+
+def format_bytes(size: int) -> str:
+    """
+    Format byte size to human-readable string.
+    
+    Args:
+        size: Size in bytes
+        
+    Returns:
+        Human-readable size string
+    """
+    for unit in ['B', 'KB', 'MB', 'GB', 'TB']:
+        if size < 1024:
+            return f"{size:.2f} {unit}"
+        size /= 1024
+    return f"{size:.2f} PB"
+
+
+def format_duration(seconds: float) -> str:
+    """
+    Format duration in seconds to human-readable string.
+    
+    Args:
+        seconds: Duration in seconds
+        
+    Returns:
+        Human-readable duration string
+    """
+    if seconds < 60:
+        return f"{seconds:.2f}s"
+    elif seconds < 3600:
+        minutes = seconds // 60
+        secs = seconds % 60
+        return f"{int(minutes)}m {secs:.0f}s"
+    else:
+        hours = seconds // 3600
+        minutes = (seconds % 3600) // 60
+        return f"{int(hours)}h {int(minutes)}m"
+
+
+def sanitize_filename(filename: str) -> str:
+    """
+    Sanitize a string to be safe for use as a filename.
+    
+    Args:
+        filename: Input filename
+        
+    Returns:
+        Sanitized filename
+    """
+    # Remove or replace unsafe characters
+    unsafe_chars = '<>:"/\\|?*'
+    for char in unsafe_chars:
+        filename = filename.replace(char, '_')
+    return filename.strip()
+
+
+def resolve_hostname(hostname: str) -> Optional[str]:
+    """
+    Resolve a hostname to an IP address.
+    
+    Args:
+        hostname: Hostname to resolve
+        
+    Returns:
+        IP address string or None if resolution fails
+    """
+    try:
+        return socket.gethostbyname(hostname)
+    except socket.gaierror:
+        return None

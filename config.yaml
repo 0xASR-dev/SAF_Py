@@ -1,0 +1,62 @@
+# SAF-Py Configuration File
+
+# General Settings
+general:
+  project_name: "SAF-Py Security Automation Framework"
+  version: "1.0.0"
+  log_level: "INFO"
+  output_dir: "data/reports"
+
+# Scanner Module Settings
+scanner:
+  default_ports: "1-1000"
+  timeout: 30
+  scan_type: "SYN"  # SYN, TCP, UDP
+  max_threads: 10
+
+# Log Analyzer Settings
+log_analyzer:
+  supported_formats:
+    - "auth"
+    - "syslog"
+    - "apache"
+    - "nginx"
+  max_lines: 100000
+  failed_login_threshold: 5
+  time_window_minutes: 10
+
+# Network Monitor Settings
+network_monitor:
+  interface: "auto"
+  packet_count: 1000
+  capture_timeout: 60
+  suspicious_ports:
+    - 4444  # Metasploit default
+    - 5555  # Common backdoor
+    - 6666  # IRC backdoor
+    - 31337 # Elite
+
+# ML Engine Settings
+ml_engine:
+  contamination: 0.1
+  n_estimators: 100
+  random_state: 42
+  anomaly_threshold: 0.5
+
+# Alerting Settings
+alerting:
+  console_output: true
+  log_to_file: true
+  alert_log_path: "data/alerts.log"
+  severity_levels:
+    - "INFO"
+    - "WARNING"
+    - "CRITICAL"
+
+# Reporting Settings
+reporting:
+  formats:
+    - "json"
+    - "html"
+  include_executive_summary: true
+  include_recommendations: true
