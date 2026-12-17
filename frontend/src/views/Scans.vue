@@ -103,15 +103,18 @@
 </template>
 
 <script setup>
-import { ref, onMounted, watch } from 'vue'
+import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { scansAPI } from '../api'
 
 const scans = ref([])
 const loading = ref(false)
 const statusFilter = ref('')
 
-const fetchScans = async () => {
-  loading.value = true
+const POLL_MS = 3000
+let pollTimer = null
+
+const fetchScans = async ({ silent = false } = {}) => {
+  if (!silent) loading.value = true
   try {
     const params = {}
     if (statusFilter.value) params.status = statusFilter.value
@@ -123,6 +126,17 @@ const fetchScans = async () => {
   } finally {
     loading.value = false
   }
+}
+
+// Refresh in the background while any scan is still pending or running
+const poll = () => {
+  clearTimeout(pollTimer)
+  pollTimer = setTimeout(async () => {
+    if (scans.value.some(s => ['pending', 'running'].includes(s.status))) {
+      await fetchScans({ silent: true })
+    }
+    poll()
+  }, POLL_MS)
 }
 
 const cancelScan = async (id) => {
@@ -162,6 +176,7 @@ const getRiskClass = (score) => {
   return 'text-green-400'
 }
 
-watch(statusFilter, fetchScans)
-onMounted(fetchScans)
+watch(statusFilter, () => fetchScans())
+onMounted(() => { fetchScans(); poll() })
+onUnmounted(() => clearTimeout(pollTimer))
 </script>

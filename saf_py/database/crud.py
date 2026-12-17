@@ -87,9 +87,11 @@ class ScanCRUD:
     
     @staticmethod
     def create(db: Session, name: str, scan_type: ScanType, target: str,
-               user_id: int, config: Dict = None) -> Scan:
+               user_id: int, config: Dict = None,
+               scheduled_scan_id: int = None) -> Scan:
         """Create a new scan."""
         scan = Scan(
+            scheduled_scan_id=scheduled_scan_id,
             name=name,
             scan_type=scan_type,
             target=target,
@@ -133,7 +135,7 @@ class ScanCRUD:
             scan.status = status
             if status == ScanStatus.RUNNING:
                 scan.started_at = datetime.utcnow()
-            elif status in [ScanStatus.COMPLETED, ScanStatus.FAILED]:
+            elif status in [ScanStatus.COMPLETED, ScanStatus.FAILED, ScanStatus.CANCELLED]:
                 scan.completed_at = datetime.utcnow()
             db.commit()
             db.refresh(scan)

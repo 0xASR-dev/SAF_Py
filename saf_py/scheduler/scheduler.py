@@ -6,7 +6,7 @@ APScheduler-based scheduling for automated scans.
 """
 
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, Callable
 import asyncio
 
@@ -28,6 +28,22 @@ except ImportError:
 
 
 logger = get_logger('saf_py.scheduler')
+
+
+def build_trigger(cron_expression: str) -> 'CronTrigger':
+    """
+    Build a cron trigger from 'minute hour day month weekday'.
+
+    Raises:
+        ValueError: if the expression is malformed or out of range
+    """
+    parts = cron_expression.split()
+    if len(parts) != 5:
+        raise ValueError("Invalid cron expression. Expected 5 parts: minute hour day month weekday")
+    minute, hour, day, month, weekday = parts
+    if not APSCHEDULER_AVAILABLE:
+        return None
+    return CronTrigger(minute=minute, hour=hour, day=day, month=month, day_of_week=weekday)
 
 
 class ScanScheduler:
@@ -115,20 +131,7 @@ class ScanScheduler:
             return False
         
         try:
-            # Parse cron expression
-            parts = cron_expression.split()
-            if len(parts) != 5:
-                raise ValueError("Invalid cron expression")
-            
-            minute, hour, day, month, weekday = parts
-            
-            trigger = CronTrigger(
-                minute=minute,
-                hour=hour,
-                day=day,
-                month=month,
-                day_of_week=weekday
-            )
+            trigger = build_trigger(cron_expression)
             
             self._scheduler.add_job(
                 scan_func,
@@ -198,15 +201,21 @@ class ScanScheduler:
         if not self._scheduler:
             return []
         
+        # Jobs added before start() are pending and have no next_run_time yet
         return [
             {
                 'id': job.id,
                 'name': job.name,
-                'next_run': job.next_run_time.isoformat() if job.next_run_time else None,
-                'is_paused': job.next_run_time is None
+                'next_run': next_run.isoformat() if next_run else None,
+                'is_paused': next_run is None
             }
             for job in self._scheduler.get_jobs()
+            for next_run in [getattr(job, 'next_run_time', None)]
         ]
+    
+    def has_job(self, job_id: str) -> bool:
+        """Check whether a job is registered (running or waiting for start)."""
+        return bool(self._scheduler and self._scheduler.get_job(job_id))
     
     def get_job_next_run(self, job_id: str) -> Optional[datetime]:
         """Get next run time for a job."""
@@ -214,7 +223,7 @@ class ScanScheduler:
             return None
         
         job = self._scheduler.get_job(job_id)
-        return job.next_run_time if job else None
+        return getattr(job, 'next_run_time', None) if job else None
 
 
 # Global scheduler instance
@@ -252,16 +261,21 @@ async def run_scheduled_scan(
             scan_type=scheduled.scan_type,
             target=scheduled.target,
             user_id=scheduled.user_id,
-            config=scheduled.config
+            config=scheduled.config,
+            scheduled_scan_id=scheduled.id
         )
         
         # Update scheduled scan last run
         next_run = scheduler.get_job_next_run(f"scheduled_{scheduled_scan_id}")
+        if next_run is not None and next_run.tzinfo is not None:
+            # DB timestamps are naive UTC (see datetime.utcnow in models)
+            next_run = next_run.astimezone(timezone.utc).replace(tzinfo=None)
         ScheduledScanCRUD.update_last_run(db, scheduled_scan_id, next_run)
         
         # Execute the scan (import here to avoid circular imports)
         from api.routes.scans import execute_scan
-        await execute_scan(scan.id, db_session_factory)
+        # execute_scan blocks (sockets, pandas): keep it off the event loop
+        await asyncio.to_thread(execute_scan, scan.id, db_session_factory)
         
         logger.info(f"Completed scheduled scan: {scheduled.name}")
         
@@ -269,6 +283,28 @@ async def run_scheduled_scan(
         logger.error(f"Scheduled scan {scheduled_scan_id} failed: {e}")
     finally:
         db.close()
+
+
+def sync_scheduled_scan(scheduled, db_session_factory) -> None:
+    """Make the scheduler match a ScheduledScan row (add/replace if active, else remove)."""
+    job_id = f"scheduled_{scheduled.id}"
+    if scheduled.is_active:
+        scheduler.add_scan_job(
+            job_id=job_id,
+            cron_expression=scheduled.cron_expression,
+            scan_func=run_scheduled_scan,
+            scan_kwargs={'scheduled_scan_id': scheduled.id,
+                         'db_session_factory': db_session_factory}
+        )
+    else:
+        unschedule_scan(scheduled.id)
+
+
+def unschedule_scan(scheduled_id: int) -> None:
+    """Remove the job for a scheduled scan if it exists."""
+    job_id = f"scheduled_{scheduled_id}"
+    if scheduler.has_job(job_id):
+        scheduler.remove_job(job_id)
 
 
 def load_scheduled_scans(db_session_factory):

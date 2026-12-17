@@ -17,6 +17,8 @@ from saf_py.database.crud import ScheduledScanCRUD
 from saf_py.database.models import User, ScanType
 from api.routes.auth import get_current_user
 from api.routes.scans import validate_target
+from saf_py.database.connection import SessionLocal
+from saf_py.scheduler import build_trigger, sync_scheduled_scan, unschedule_scan
 
 
 router = APIRouter()
@@ -60,6 +62,14 @@ class ScheduledScanResponse(BaseModel):
 
 # ============== Helpers ==============
 
+def check_cron(expression: str) -> None:
+    """Reject malformed or out-of-range cron expressions with HTTP 400."""
+    try:
+        build_trigger(expression)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid cron expression: {e}")
+
+
 def get_owned_schedule(db: Session, scheduled_id: int, user: User):
     """Return the scheduled scan if it exists and belongs to user (or user is admin)."""
     scheduled = ScheduledScanCRUD.get_by_id(db, scheduled_id)
@@ -90,13 +100,7 @@ async def create_scheduled_scan(
             detail=f"Invalid scan type: {scan_data.scan_type}"
         )
     
-    # Validate cron expression (basic validation)
-    parts = scan_data.cron_expression.split()
-    if len(parts) != 5:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid cron expression. Expected 5 parts: minute hour day month weekday"
-        )
+    check_cron(scan_data.cron_expression)
     
     target = validate_target(scan_type, scan_data.target, scan_data.config)
     
@@ -109,6 +113,7 @@ async def create_scheduled_scan(
         user_id=current_user.id,
         config=scan_data.config
     )
+    sync_scheduled_scan(scheduled, SessionLocal)
     
     return ScheduledScanResponse(
         id=scheduled.id,
@@ -195,6 +200,9 @@ async def update_scheduled_scan(
     
     update_dict = update_data.model_dump(exclude_unset=True)
     
+    if 'cron_expression' in update_dict:
+        check_cron(update_dict['cron_expression'])
+    
     if 'target' in update_dict or 'config' in update_dict:
         config = update_dict.get('config', scheduled.config)
         update_dict['target'] = validate_target(
@@ -203,6 +211,7 @@ async def update_scheduled_scan(
     
     if update_dict:
         scheduled = ScheduledScanCRUD.update(db, scheduled_id, **update_dict)
+        sync_scheduled_scan(scheduled, SessionLocal)
     
     return ScheduledScanResponse(
         id=scheduled.id,
@@ -229,6 +238,7 @@ async def toggle_scheduled_scan(
     """Toggle scheduled scan active status."""
     get_owned_schedule(db, scheduled_id, current_user)
     scheduled = ScheduledScanCRUD.toggle_active(db, scheduled_id)
+    sync_scheduled_scan(scheduled, SessionLocal)
     
     return ScheduledScanResponse(
         id=scheduled.id,
@@ -255,4 +265,5 @@ async def delete_scheduled_scan(
     """Delete a scheduled scan."""
     get_owned_schedule(db, scheduled_id, current_user)
     ScheduledScanCRUD.delete(db, scheduled_id)
+    unschedule_scan(scheduled_id)
     return None

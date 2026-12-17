@@ -109,7 +109,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { scansAPI, reportsAPI } from '../api'
 
@@ -122,6 +122,20 @@ const filteredFindings = computed(() => {
   if (!severityFilter.value) return findings.value
   return findings.value.filter(f => f.severity === severityFilter.value)
 })
+
+const POLL_MS = 3000
+let pollTimer = null
+
+const isActive = () => scan.value && ['pending', 'running'].includes(scan.value.status)
+
+// Keep refreshing until the scan reaches a final state
+const poll = () => {
+  clearTimeout(pollTimer)
+  pollTimer = setTimeout(async () => {
+    if (isActive()) await fetchScan()
+    poll()
+  }, POLL_MS)
+}
 
 const fetchScan = async () => {
   try {
@@ -176,5 +190,6 @@ const getBorderClass = (severity) => {
   return classes[severity] || 'border-slate-500'
 }
 
-onMounted(fetchScan)
+onMounted(() => { fetchScan(); poll() })
+onUnmounted(() => clearTimeout(pollTimer))
 </script>

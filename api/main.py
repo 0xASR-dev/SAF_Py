@@ -17,23 +17,32 @@ try:
 except ImportError:
     pass
 
-from saf_py.database.connection import init_db
+from saf_py.core.logger import get_logger
+from saf_py.database.connection import init_db, SessionLocal
+from saf_py.scheduler import scheduler, load_scheduled_scans
 from api.routes import auth, scans, alerts, reports, scheduled, dashboard
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan - startup and shutdown."""
-    # Startup
-    print("🚀 Starting SAF-Py API...")
+    logger.info("Starting SAF-Py API")
     init_db()
-    print("✅ Database initialized")
-    
-    yield
-    
-    # Shutdown
-    print("👋 Shutting down SAF-Py API...")
 
+    # In-process scheduler: run a single API worker, or each worker would run every job.
+    if os.getenv("SCHEDULER_ENABLED", "True").lower() == "true":
+        if scheduler.start():
+            load_scheduled_scans(SessionLocal)
+        else:
+            logger.warning("Scheduler could not start; scheduled scans will not run")
+
+    yield
+
+    scheduler.stop()
+    logger.info("SAF-Py API stopped")
+
+
+logger = get_logger('saf_py.api')
 
 # Create FastAPI app
 app = FastAPI(

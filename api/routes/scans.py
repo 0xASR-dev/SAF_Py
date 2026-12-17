@@ -15,10 +15,11 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from saf_py.database.connection import get_db
-from saf_py.database.crud import ScanCRUD, FindingCRUD
+from saf_py.database.crud import ScanCRUD, FindingCRUD, AlertCRUD
 from saf_py.database.models import User, Scan, ScanType, ScanStatus, Severity
 from api.routes.auth import get_current_user
 from saf_py.config.settings import Settings
+from saf_py.core.logger import get_logger
 from saf_py.utils.helpers import check_log_path, check_scan_host
 
 # Import scan modules
@@ -29,6 +30,7 @@ from saf_py.modules.ml_engine import AnomalyDetector
 
 
 router = APIRouter()
+logger = get_logger('saf_py.api.scans')
 
 HOST_SCAN_TYPES = {ScanType.PORT_SCAN, ScanType.VULNERABILITY_SCAN, ScanType.FULL_SCAN}
 
@@ -107,42 +109,54 @@ class FindingResponse(BaseModel):
 
 # ============== Background Scan Execution ==============
 
-async def execute_scan(scan_id: int, db_session_factory):
-    """Execute a scan in the background."""
+ALERT_SEVERITIES = (Severity.CRITICAL, Severity.HIGH)
+
+
+def execute_scan(scan_id: int, db_session_factory):
+    """
+    Execute a scan and store its results.
+
+    Plain `def` on purpose: FastAPI runs sync background tasks in a worker
+    thread, so blocking scanner code does not freeze the event loop.
+    """
     db = db_session_factory()
-    
+
     try:
         scan = ScanCRUD.get_by_id(db, scan_id)
         if not scan:
             return
-        
-        # Update status to running
+
         ScanCRUD.update_status(db, scan_id, ScanStatus.RUNNING)
-        
+
         findings = []
-        
-        # Execute based on scan type
         if scan.scan_type == ScanType.PORT_SCAN:
-            findings = await run_port_scan(scan.target, scan.config or {})
+            findings = run_port_scan(scan.target, scan.config or {})
         elif scan.scan_type == ScanType.VULNERABILITY_SCAN:
-            findings = await run_vulnerability_scan(scan.target, scan.config or {})
+            findings = run_vulnerability_scan(scan.target, scan.config or {})
         elif scan.scan_type == ScanType.LOG_ANALYSIS:
-            findings = await run_log_analysis(scan.target, scan.config or {})
+            findings = run_log_analysis(scan.target, scan.config or {})
         elif scan.scan_type == ScanType.NETWORK_MONITOR:
-            findings = await run_network_monitor(scan.config or {})
+            findings = run_network_monitor(scan.config or {})
         elif scan.scan_type == ScanType.FULL_SCAN:
-            findings = await run_full_scan(scan.target, scan.config or {})
-        
-        # Save findings to database
+            findings = run_full_scan(scan.target, scan.config or {})
+
+        # Cancelled while running: keep CANCELLED, discard results
+        db.refresh(scan)
+        if scan.status == ScanStatus.CANCELLED:
+            return
+
         severity_counts = {'CRITICAL': 0, 'HIGH': 0, 'MEDIUM': 0, 'LOW': 0, 'INFO': 0}
-        
+        worst = None
+
         for finding_data in findings:
             try:
                 severity = Severity(str(finding_data.get('severity', 'info')).lower())
             except ValueError:
                 severity = Severity.INFO
-            severity_str = severity.name
-            
+            severity_counts[severity.name] += 1
+            if severity in ALERT_SEVERITIES and (worst is None or severity == Severity.CRITICAL):
+                worst = severity
+
             FindingCRUD.create(
                 db,
                 scan_id=scan_id,
@@ -159,10 +173,7 @@ async def execute_scan(scan_id: int, db_session_factory):
                 service=finding_data.get('service'),
                 extra_data=finding_data.get('extra_data')
             )
-            
-            severity_counts[severity_str] = severity_counts.get(severity_str, 0) + 1
-        
-        # Calculate risk score
+
         risk_score = min(10.0, (
             severity_counts['CRITICAL'] * 10 +
             severity_counts['HIGH'] * 7 +
@@ -170,19 +181,33 @@ async def execute_scan(scan_id: int, db_session_factory):
             severity_counts['LOW'] * 2 +
             severity_counts['INFO'] * 0.5
         ))
-        
-        # Update scan with results
+
         ScanCRUD.update_results(db, scan_id, len(findings), severity_counts, risk_score)
         ScanCRUD.update_status(db, scan_id, ScanStatus.COMPLETED)
-        
-    except Exception as e:
-        print(f"Scan {scan_id} failed: {e}")
+
+        # One summary alert per scan (not one per finding) keeps the Alerts page readable
+        if worst is not None:
+            AlertCRUD.create(
+                db,
+                title=f"{worst.value.upper()} findings in scan '{scan.name}'",
+                message=(f"{severity_counts['CRITICAL']} critical and {severity_counts['HIGH']} high "
+                         f"severity findings on {scan.target or 'local system'}."),
+                severity=worst,
+                category='scan',
+                source='scan',
+                scan_id=scan_id,
+                user_id=scan.user_id
+            )
+
+    except Exception:
+        logger.exception("Scan %s failed", scan_id)
+        db.rollback()
         ScanCRUD.update_status(db, scan_id, ScanStatus.FAILED)
     finally:
         db.close()
 
 
-async def run_port_scan(target: str, config: dict) -> list:
+def run_port_scan(target: str, config: dict) -> list:
     """Run port scan."""
     scanner = PortScanner()
     ports = config.get('ports', '1-1000')
@@ -208,12 +233,12 @@ async def run_port_scan(target: str, config: dict) -> list:
     return findings
 
 
-async def run_vulnerability_scan(target: str, config: dict) -> list:
+def run_vulnerability_scan(target: str, config: dict) -> list:
     """Run vulnerability scan."""
-    return await run_port_scan(target, config)
+    return run_port_scan(target, config)
 
 
-async def run_log_analysis(log_path: str, config: dict) -> list:
+def run_log_analysis(log_path: str, config: dict) -> list:
     """Run log analysis."""
     parser = LogParser()
     detector = ThreatDetector()
@@ -226,26 +251,26 @@ async def run_log_analysis(log_path: str, config: dict) -> list:
     return threat_results.get('findings', [])
 
 
-async def run_network_monitor(config: dict) -> list:
+def run_network_monitor(config: dict) -> list:
     """Run network monitoring."""
     analyzer = TrafficAnalyzer()
     results = analyzer.run()
     return results.get('findings', [])
 
 
-async def run_full_scan(target: str, config: dict) -> list:
+def run_full_scan(target: str, config: dict) -> list:
     """Run full security scan."""
     findings = []
     
     # Port scan
-    findings.extend(await run_port_scan(target, config))
+    findings.extend(run_port_scan(target, config))
     
     # Network monitor
-    findings.extend(await run_network_monitor(config))
+    findings.extend(run_network_monitor(config))
     
     # Log analysis if path provided
     if config.get('log_path'):
-        findings.extend(await run_log_analysis(config['log_path'], config))
+        findings.extend(run_log_analysis(config['log_path'], config))
     
     return findings
 

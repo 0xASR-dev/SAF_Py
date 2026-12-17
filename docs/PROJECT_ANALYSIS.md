@@ -331,7 +331,13 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
 - **Tests:** API tests with two users; a reporting unit test with an XSS payload.
 - **Risks:** adding `Alert.user_id` changes the schema. With `create_all` and no migrations, the local SQLite database needs a reset (decision needed, see open questions).
 
-### 4. Make the advertised automation real (backlog #16, #17, #10, #11)
+### 4. Make the advertised automation real (backlog #16, #17, #10, #11) — DONE 2026-12-17
+- Done: `execute_scan` and the `run_*` helpers are plain `def` (FastAPI runs them in a worker thread; `/health` stayed at 4-45 ms during a live port scan). Scheduler starts in the API lifespan (`SCHEDULER_ENABLED`, default true), loads active schedules, and stays in sync on create/update/toggle/delete. Scheduled runs create scans linked through `scheduled_scan_id`, bump `run_count`, and store `next_run_at` as UTC. Cron expressions are validated (400 for e.g. `99 * * * *`). A finished scan with HIGH/CRITICAL findings creates one summary alert (per scan, not per finding) owned by the scan's user. A scan cancelled while running keeps CANCELLED and its results are discarded (this also covers part of backlog #23). Scans and ScanDetails refresh every 3 s while pending or running. Also fixed: emoji `print` at startup (B6), pending-job crash in `get_jobs`.
+- Decision: one alert per scan, not per finding, so a log with 15 HIGH lines gives one alert.
+- Verified: `tests/test_automation.py` (12 tests); full suite 77+ passed, only the 3 old detector failures remain; live run on a scratch DB: a `* * * * *` schedule produced 2 completed scans, 2 alerts, `run_count` 2.
+- Limits: the scheduler is in-process, so run a single API worker (with several, every worker runs every job). Jobs wait in memory and are reloaded from the DB on restart. Cancel does not stop a scan already running; it only keeps its status and discards results (true interruption is backlog #23). Polling has no UI test (build only).
+- Observed, not fixed: port scans are slow on closed Windows localhost ports (1-3000 took over 75 s at 10 threads); consider raising `scanner.max_threads` or lowering timeouts.
+- Original plan, kept for reference:
 - **Goal:** scheduled scans run; HIGH/CRITICAL findings raise alerts; the UI shows progress.
 - **Files:** `api/main.py` lifespan (start scheduler, `load_scheduled_scans`); `api/routes/scheduled.py` (add/remove jobs); `scheduler.py` (set `scheduled_scan_id`); `api/routes/scans.py` (make `execute_scan` a plain `def`, create alerts); `Scans.vue`/`ScanDetails.vue` (poll every 3 s while status is pending or running).
 - **Done when:** a `* * * * *` schedule creates a scan within about 60 s. A scan with a HIGH finding produces an alert on the Alerts page. The scan status changes without a manual refresh.

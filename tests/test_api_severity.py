@@ -56,7 +56,7 @@ def make_scan(db, user, status=ScanStatus.COMPLETED):
 def test_execute_scan_stores_real_severity(db, session_factory, user):
     scan = ScanCRUD.create(db, name='logs', scan_type=ScanType.LOG_ANALYSIS,
                            target=str(AUTH_LOG), user_id=user.id)
-    run(scans.execute_scan(scan.id, session_factory))
+    scans.execute_scan(scan.id, session_factory)
 
     db.expire_all()
     stored = {f.severity for f in FindingCRUD.get_by_scan(db, scan.id)}
