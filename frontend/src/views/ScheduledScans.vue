@@ -67,18 +67,18 @@
         
         <form @submit.prevent="createSchedule" class="space-y-4">
           <div>
-            <label class="block text-sm text-slate-400 mb-1">Name</label>
-            <input v-model="newSchedule.name" type="text" class="input-field w-full" required>
+            <label for="schedule-name" class="block text-sm text-slate-400 mb-1">Name</label>
+            <input id="schedule-name" v-model="newSchedule.name" type="text" class="input-field w-full" required>
           </div>
           
           <div>
-            <label class="block text-sm text-slate-400 mb-1">Target</label>
-            <input v-model="newSchedule.target" type="text" class="input-field w-full" placeholder="192.168.1.1" required>
+            <label for="schedule-target" class="block text-sm text-slate-400 mb-1">Target</label>
+            <input id="schedule-target" v-model="newSchedule.target" type="text" class="input-field w-full" placeholder="192.168.1.1" required>
           </div>
           
           <div>
-            <label class="block text-sm text-slate-400 mb-1">Scan Type</label>
-            <select v-model="newSchedule.scan_type" class="input-field w-full">
+            <label for="schedule-type" class="block text-sm text-slate-400 mb-1">Scan Type</label>
+            <select id="schedule-type" v-model="newSchedule.scan_type" class="input-field w-full">
               <option value="port_scan">Port Scan</option>
               <option value="vulnerability_scan">Vulnerability Scan</option>
               <option value="full_scan">Full Scan</option>
@@ -86,8 +86,8 @@
           </div>
           
           <div>
-            <label class="block text-sm text-slate-400 mb-1">Cron Expression</label>
-            <input v-model="newSchedule.cron_expression" type="text" class="input-field w-full" placeholder="0 0 * * *">
+            <label for="schedule-cron" class="block text-sm text-slate-400 mb-1">Cron Expression</label>
+            <input id="schedule-cron" v-model="newSchedule.cron_expression" type="text" class="input-field w-full" placeholder="0 0 * * *">
             <p class="text-xs text-slate-500 mt-1">Example: "0 0 * * *" = Daily at midnight</p>
           </div>
           

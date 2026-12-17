@@ -18,8 +18,8 @@
         </div>
       </div>
 
-      <!-- Navigation -->
-      <nav class="p-4">
+      <!-- Navigation (signed-in users only) -->
+      <nav v-if="authStore.isAuthenticated" class="p-4" aria-label="Main">
         <ul class="space-y-2">
           <li>
             <router-link 
@@ -97,7 +97,7 @@
             <p class="text-sm font-medium text-white">{{ user.username }}</p>
             <p class="text-xs text-slate-400">{{ user.email }}</p>
           </div>
-          <button @click="logout" class="text-slate-400 hover:text-white">
+          <button @click="logout" class="text-slate-400 hover:text-white" aria-label="Log out" title="Log out">
             🚪
           </button>
         </div>
@@ -114,7 +114,7 @@
         <div class="flex items-center justify-between px-6 py-4">
           <h2 class="text-xl font-semibold text-white">{{ currentPageTitle }}</h2>
           <div class="flex items-center gap-4">
-            <button class="btn-primary flex items-center gap-2" @click="showNewScanModal = true">
+            <button v-if="authStore.isAuthenticated" class="btn-primary flex items-center gap-2" @click="showNewScanModal = true">
               <span>+</span>
               <span>New Scan</span>
             </button>
@@ -135,12 +135,13 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth'
 import { useAlertStore } from './stores/alerts'
 import NewScanModal from './components/NewScanModal.vue'
 
 const route = useRoute()
+const router = useRouter()
 const authStore = useAuthStore()
 const alertStore = useAlertStore()
 
@@ -165,5 +166,6 @@ const currentPageTitle = computed(() => {
 
 const logout = () => {
   authStore.logout()
+  router.push('/login')
 }
 </script>

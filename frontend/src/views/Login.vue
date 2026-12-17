@@ -9,9 +9,9 @@
       
       <form @submit.prevent="handleLogin" class="space-y-4">
         <div>
-          <label class="block text-sm text-slate-400 mb-1">Username or Email</label>
+          <label for="login-username" class="block text-sm text-slate-400 mb-1">Username or Email</label>
           <input 
-            v-model="username" 
+            id="login-username" v-model="username" 
             type="text" 
             class="input-field w-full" 
             placeholder="admin"
@@ -20,9 +20,9 @@
         </div>
         
         <div>
-          <label class="block text-sm text-slate-400 mb-1">Password</label>
+          <label for="login-password" class="block text-sm text-slate-400 mb-1">Password</label>
           <input 
-            v-model="password" 
+            id="login-password" v-model="password" 
             type="password" 
             class="input-field w-full"
             placeholder="••••••••"

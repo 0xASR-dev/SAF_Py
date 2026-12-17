@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from saf_py.database.connection import get_db
 from saf_py.database.crud import ScanCRUD, FindingCRUD, AlertCRUD
-from saf_py.database.models import User, Scan, ScanType, ScanStatus, Severity
+from saf_py.database.models import User, Scan, Finding, Alert, ScanType, ScanStatus, Severity
 from api.routes.auth import get_current_user
 from saf_py.config.settings import Settings
 from saf_py.core.logger import get_logger
@@ -198,6 +198,11 @@ def execute_scan(scan_id: int, db_session_factory):
     except Exception:
         logger.exception("Scan %s failed", scan_id)
         db.rollback()
+        # Findings commit one by one, so drop any saved before the failure
+        db.query(Finding).filter(Finding.scan_id == scan_id).delete()
+        db.query(Alert).filter(Alert.scan_id == scan_id).delete()
+        db.commit()
+        ScanCRUD.update_results(db, scan_id, 0, {}, 0.0)
         ScanCRUD.update_status(db, scan_id, ScanStatus.FAILED)
     finally:
         db.close()

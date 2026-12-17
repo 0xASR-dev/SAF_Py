@@ -9,23 +9,23 @@
       
       <form @submit.prevent="handleRegister" class="space-y-4">
         <div>
-          <label class="block text-sm text-slate-400 mb-1">Email</label>
-          <input v-model="form.email" type="email" class="input-field w-full" required>
+          <label for="register-email" class="block text-sm text-slate-400 mb-1">Email</label>
+          <input id="register-email" v-model="form.email" type="email" class="input-field w-full" required>
         </div>
         
         <div>
-          <label class="block text-sm text-slate-400 mb-1">Username</label>
-          <input v-model="form.username" type="text" class="input-field w-full" required>
+          <label for="register-username" class="block text-sm text-slate-400 mb-1">Username</label>
+          <input id="register-username" v-model="form.username" type="text" class="input-field w-full" required>
         </div>
         
         <div>
-          <label class="block text-sm text-slate-400 mb-1">Full Name</label>
-          <input v-model="form.full_name" type="text" class="input-field w-full">
+          <label for="register-full-name" class="block text-sm text-slate-400 mb-1">Full Name</label>
+          <input id="register-full-name" v-model="form.full_name" type="text" class="input-field w-full">
         </div>
         
         <div>
-          <label class="block text-sm text-slate-400 mb-1">Password</label>
-          <input v-model="form.password" type="password" class="input-field w-full" required>
+          <label for="register-password" class="block text-sm text-slate-400 mb-1">Password</label>
+          <input id="register-password" v-model="form.password" type="password" class="input-field w-full" required>
         </div>
         
         <div v-if="error" class="text-red-400 text-sm text-center">

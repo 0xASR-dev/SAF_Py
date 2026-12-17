@@ -183,3 +183,27 @@ def test_next_run_is_stored_as_naive_utc(db, session_factory, user):
     run(run_scheduled_scan(sched.id, session_factory))
     db.expire_all()
     assert ScheduledScanCRUD.get_by_id(db, sched.id).next_run_at == datetime(2030, 1, 1, 5, 30)
+
+
+def test_scan_failing_while_saving_keeps_no_partial_findings(db, session_factory, user, monkeypatch):
+    from saf_py.database.crud import FindingCRUD
+    from saf_py.database.models import Finding
+    real_create, calls = FindingCRUD.create, []
+
+    def flaky_create(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 3:
+            raise RuntimeError('disk full')
+        return real_create(*args, **kwargs)
+
+    monkeypatch.setattr(scans.FindingCRUD, 'create', staticmethod(flaky_create))
+    scan = ScanCRUD.create(db, name='flaky', scan_type=ScanType.LOG_ANALYSIS,
+                           target=AUTH_LOG, user_id=user.id)
+    scans.execute_scan(scan.id, session_factory)
+
+    db.expire_all()
+    failed = ScanCRUD.get_by_id(db, scan.id)
+    assert failed.status == ScanStatus.FAILED
+    assert db.query(Finding).filter(Finding.scan_id == scan.id).count() == 0
+    assert (failed.total_findings, failed.high_count, failed.risk_score) == (0, 0, 0.0)
+    assert db.query(Alert).count() == 0

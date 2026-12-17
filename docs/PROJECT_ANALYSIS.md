@@ -278,8 +278,8 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
 | 20 | E3 Clean requirements (remove unused, pin) | 2 | 3 | 1 | 6.0 | Must | 12 |
 | 21 | 🟡 PARTLY DONE 2026-12-17 · S6 `npm audit fix` (non-breaking) + pip-audit | 3 | 2 | 1 | 6.0 | Must (security) | – |
 | 40 | ✅ DONE 2026-12-17 · (found in #21) Upgrade Vite 5 to 6.4.6+ (major) to clear the last 2 dev-server advisories | 3 | 2 | 2 | 3.0 | Should (security) | 21 |
-| 41 | (found in #40) A scan that fails partway keeps the findings it already saved (each finding commits on its own); roll back or delete them on failure | 2 | 2 | 1 | 4.0 | Should | – |
-| 42 | (found in #40) Register/Login inputs have visible labels that are not linked to the inputs (`<label for>`), so screen readers announce them unnamed; sidebar shows app navigation while logged out | 2 | 2 | 1 | 4.0 | Should (a11y) | – |
+| 41 | ✅ DONE 2026-12-17 · (found in #40) A scan that fails partway keeps the findings it already saved (each finding commits on its own); roll back or delete them on failure | 2 | 2 | 1 | 4.0 | Should | – |
+| 42 | ✅ DONE 2026-12-17 · (found in #40) Register/Login inputs have visible labels that are not linked to the inputs (`<label for>`), so screen readers announce them unnamed; sidebar shows app navigation while logged out | 2 | 2 | 1 | 4.0 | Should (a11y) | – |
 | 22 | API test suite (FastAPI TestClient; needs `httpx` dev dependency) | 4 | 4 | 3 | 5.3 | Must | 1, 7 |
 | 23 | A6 Real cancel (check status between steps, don't overwrite CANCELLED) | 3 | 3 | 2 | 4.5 | Should | 10 |
 | 24 | D1 CVE + SSL enrichment for vulnerability_scan (standout) | 4 | 3 | 3 | 4.0 | Should | 4, 10 |
@@ -409,3 +409,8 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
   - **Scans failed when the UI polled during a scan** ("cannot commit - no transaction is active"). `connection.py` used one shared SQLite connection (`StaticPool`) for every session; since scans moved to a worker thread (#4), the scan's writes and the 3-second polling collided. File-based SQLite now gets a normal connection pool with a 30 s busy timeout; only in-memory SQLite keeps `StaticPool`. Regression test `tests/test_db_concurrency.py` (the old setup errors under the same load).
   - **Alerts page list, Scheduled Scans list and schedule creation returned 404** in the UI since before this audit. The API serves them at `/api/alerts/` and `/api/scheduled/` with `redirect_slashes=False`; the frontend called them without the trailing slash. Fixed in `frontend/src/api/index.js`. My earlier API tests and smoke scripts used the slash, so they missed it.
 - New backlog: #41 partial findings kept on failed scans, #42 unlinked form labels.
+
+### 10. Backlog #41 and #42 — DONE 2026-12-17
+- #41: when a scan fails, `execute_scan` now deletes the findings and alerts it already saved and resets the scan's counts and risk score to 0 before marking it FAILED. Test: `test_scan_failing_while_saving_keeps_no_partial_findings` (fails on the third saved finding; old code left 2 behind).
+- #42: every form label is linked to its field with `for`/`id` (Login, Register, New Scan, New Schedule). Logged-out pages no longer show the app navigation or the New Scan button. The log-out icon has an accessible name ("Log out"), and logging out now goes to the login page.
+- Verified: full suite passes; in the browser, Register fields are announced as Email / Username / Full Name / Password, labels resolve on Login, nav and New Scan are hidden when logged out and back after login, and log out lands on /login.

@@ -5,9 +5,9 @@
       
       <form @submit.prevent="createScan" class="space-y-4">
         <div>
-          <label class="block text-sm text-slate-400 mb-1">Scan Name</label>
+          <label for="scan-name" class="block text-sm text-slate-400 mb-1">Scan Name</label>
           <input 
-            v-model="form.name" 
+            id="scan-name" v-model="form.name" 
             type="text" 
             class="input-field w-full" 
             placeholder="Daily Security Scan"
@@ -16,8 +16,8 @@
         </div>
         
         <div>
-          <label class="block text-sm text-slate-400 mb-1">Scan Type</label>
-          <select v-model="form.scan_type" class="input-field w-full">
+          <label for="scan-type" class="block text-sm text-slate-400 mb-1">Scan Type</label>
+          <select id="scan-type" v-model="form.scan_type" class="input-field w-full">
             <option value="port_scan">Port Scan</option>
             <option value="vulnerability_scan">Vulnerability Scan</option>
             <option value="log_analysis">Log Analysis</option>
@@ -27,9 +27,9 @@
         </div>
         
         <div>
-          <label class="block text-sm text-slate-400 mb-1">Target</label>
+          <label for="scan-target" class="block text-sm text-slate-400 mb-1">Target</label>
           <input 
-            v-model="form.target" 
+            id="scan-target" v-model="form.target" 
             type="text" 
             class="input-field w-full" 
             :placeholder="getPlaceholder()"
@@ -39,9 +39,9 @@
         </div>
         
         <div v-if="showPortsField">
-          <label class="block text-sm text-slate-400 mb-1">Ports (optional)</label>
+          <label for="scan-ports" class="block text-sm text-slate-400 mb-1">Ports (optional)</label>
           <input 
-            v-model="form.config.ports" 
+            id="scan-ports" v-model="form.config.ports" 
             type="text" 
             class="input-field w-full" 
             placeholder="1-1000 or 80,443,8080"
