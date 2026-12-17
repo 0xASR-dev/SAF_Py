@@ -90,6 +90,25 @@ Run **one** API worker. The scheduler lives inside the API process, so several w
 
 ---
 
+## Docker demo
+
+With Docker Desktop or Docker Engine running, and a `.env` next to `docker-compose.yml` that sets `SECRET_KEY` (and optionally `NVD_API_KEY`):
+
+```bash
+docker compose up --build
+```
+
+Open http://localhost:3000. The API is available at http://localhost:3000/api and
+its interactive documentation is at http://localhost:3000/docs. Application
+data is stored in the `saf-py-data` Docker volume.
+
+Inside the container, `127.0.0.1` is the API container itself, not your computer. To scan a machine on your network, use its private IP address (it must be in `api.allowed_scan_networks`).
+
+Stop the demo with `docker compose down`. Add `-v` to the command to also remove
+the demo database and reports.
+
+---
+
 ## Configuration
 
 ### `.env`

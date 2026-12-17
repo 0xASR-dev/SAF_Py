@@ -2,6 +2,8 @@
 Tests for Scanner Module
 """
 
+import time
+
 import pytest
 from saf_py.modules.scanner import PortScanner, VulnerabilityMapper
 
@@ -36,8 +38,27 @@ class TestPortScanner:
         """Test quick scan method"""
         scanner = PortScanner()
         results = scanner.quick_scan('127.0.0.1')
-        
         assert 'open_ports' in results
+
+    def test_cancel_check_stops_submitting_ports(self, monkeypatch):
+        cancelled = {'value': False}
+        checked_ports = []
+
+        def check_port(self, target, port, timeout):  # replaces a method, so takes self
+            checked_ports.append(port)
+            if len(checked_ports) == 2:
+                cancelled['value'] = True
+            time.sleep(0.02)  # real port checks take time; instant fakes finish before cancel
+            return False, None
+
+        monkeypatch.setattr(PortScanner, '_check_port', check_port)
+        scanner = PortScanner(cancel_check=lambda: cancelled['value'])
+        scanner.max_threads = 1
+
+        results = scanner.run(target='127.0.0.1', ports='1-20')
+
+        assert results['open_ports'] == []
+        assert 2 <= len(checked_ports) < 20  # some ports ran, then cancel stopped the rest
 
 
 class TestVulnerabilityMapper:

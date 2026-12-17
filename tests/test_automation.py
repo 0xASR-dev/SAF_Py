@@ -76,7 +76,7 @@ def test_high_findings_raise_one_alert_owned_by_scan_user(db, session_factory, u
 
 def test_info_only_scan_raises_no_alert(db, session_factory, user, monkeypatch):
     monkeypatch.setattr(scans, 'run_log_analysis',
-                        lambda target, config: [{'title': 'x', 'severity': 'INFO'}])
+                        lambda target, config, cancel_check=None: [{'title': 'x', 'severity': 'INFO'}])
     scan = ScanCRUD.create(db, name='quiet', scan_type=ScanType.LOG_ANALYSIS,
                            target=AUTH_LOG, user_id=user.id)
     scans.execute_scan(scan.id, session_factory)
@@ -87,7 +87,7 @@ def test_cancelled_scan_is_not_overwritten(db, session_factory, user, monkeypatc
     scan = ScanCRUD.create(db, name='c', scan_type=ScanType.LOG_ANALYSIS,
                            target=AUTH_LOG, user_id=user.id)
 
-    def cancel_midway(target, config):
+    def cancel_midway(target, config, cancel_check=None):
         other = session_factory()
         ScanCRUD.update_status(other, scan.id, ScanStatus.CANCELLED)
         other.close()
@@ -102,7 +102,7 @@ def test_cancelled_scan_is_not_overwritten(db, session_factory, user, monkeypatc
 
 
 def test_failed_scan_is_marked_failed(db, session_factory, user, monkeypatch):
-    def boom(target, config):
+    def boom(target, config, cancel_check=None):
         raise RuntimeError('scanner exploded')
 
     monkeypatch.setattr(scans, 'run_log_analysis', boom)
@@ -207,3 +207,32 @@ def test_scan_failing_while_saving_keeps_no_partial_findings(db, session_factory
     assert db.query(Finding).filter(Finding.scan_id == scan.id).count() == 0
     assert (failed.total_findings, failed.high_count, failed.risk_score) == (0, 0, 0.0)
     assert db.query(Alert).count() == 0
+
+
+def test_cancel_stops_a_running_port_scan(db, session_factory, user, monkeypatch):
+    import time as _time
+    from saf_py.modules.scanner.port_scanner import PortScanner
+    scan = ScanCRUD.create(db, name='long', scan_type=ScanType.PORT_SCAN, target='127.0.0.1',
+                           user_id=user.id, config={'ports': '1-40'})
+    checked = []
+
+    def slow_check(self, target, port, timeout):
+        checked.append(port)
+        if len(checked) == 2:  # user presses Cancel while the scan runs
+            other = session_factory()
+            ScanCRUD.update_status(other, scan.id, ScanStatus.CANCELLED)
+            other.close()
+        _time.sleep(0.05)
+        return False, None
+
+    monkeypatch.setattr(PortScanner, '_check_port', slow_check)
+    monkeypatch.setattr(PortScanner, '__init__', lambda self, config=None, cancel_check=None: (
+        PortScanner.__bases__[0].__init__(self, 'port_scanner', config),
+        setattr(self, 'default_ports', '1-40'), setattr(self, 'timeout', 1),
+        setattr(self, 'max_threads', 1), setattr(self, 'cancel_check', cancel_check))[0])
+
+    scans.execute_scan(scan.id, session_factory)
+
+    db.expire_all()
+    assert ScanCRUD.get_by_id(db, scan.id).status == ScanStatus.CANCELLED
+    assert len(checked) < 40  # stopped early instead of scanning every port

@@ -271,7 +271,7 @@ def test_vulnerability_scan_stores_cve_fields(monkeypatch):
     db = factory()
     user = UserCRUD.create(db, email='a@example.com', username='a', hashed_password='x')
 
-    monkeypatch.setattr(scans, 'scan_ports', lambda target, config: (
+    monkeypatch.setattr(scans, 'scan_ports', lambda target, config, cancel_check=None: (
         {'target': target, 'open_ports': OPEN_SSH}, []))
     lookup = FakeLookup([{'cve_id': 'CVE-2', 'description': 'd', 'cvss_v3': 9.8, 'cvss_v2': None,
                           'severity': 'CRITICAL', 'published': '', 'cwes': [], 'references': []}])
@@ -295,7 +295,7 @@ def test_mapper_findings_keep_port_and_service(monkeypatch):
     factory = sessionmaker(bind=engine)
     db = factory()
     user = UserCRUD.create(db, email='a@example.com', username='a', hashed_password='x')
-    monkeypatch.setattr(scans, 'run_port_scan', lambda target, config: [
+    monkeypatch.setattr(scans, 'run_port_scan', lambda target, config, cancel_check=None: [
         {'title': 'Redis Cache Exposed', 'severity': 'CRITICAL', 'category': 'vulnerability',
          'metadata': {'port': 6379, 'service': 'Redis', 'target': '10.0.0.5', 'vuln_id': 'VULN-REDIS-001'}}])
 

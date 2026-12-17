@@ -147,6 +147,7 @@ def enrich_open_ports(
     fingerprint: bool = True,
     check_tls: bool = True,
     tls_ports: Optional[List[int]] = None,
+    cancel_check=None,
 ) -> List[Dict[str, Any]]:
     """
     Build version, CVE and TLS findings for open ports from a port scan.
@@ -158,6 +159,7 @@ def enrich_open_ports(
         cve_enabled / max_cves / tls_ports: default to config.yaml `scanner:` settings
         fingerprint: Probe ports that gave no banner during the port scan
         check_tls: Run SSL/TLS checks on TLS ports
+        cancel_check: Callable returning True to stop early (NVD lookups can be slow)
     """
     settings = Settings()
     lookup = cve_lookup or nvd_lookup
@@ -168,6 +170,8 @@ def enrich_open_ports(
 
     findings = []
     for port_info in open_ports:
+        if cancel_check and cancel_check():
+            break
         port, service = port_info['port'], port_info.get('service')
 
         if check_tls and port in tls_ports:

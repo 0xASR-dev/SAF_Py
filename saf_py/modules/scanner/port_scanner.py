@@ -51,7 +51,7 @@ class PortScanner(BaseModule):
     Scans target hosts for open ports and identifies running services.
     """
     
-    def __init__(self, config: Optional[Dict[str, Any]] = None):
+    def __init__(self, config: Optional[Dict[str, Any]] = None, cancel_check=None):
         """
         Initialize the port scanner.
         
@@ -63,6 +63,7 @@ class PortScanner(BaseModule):
         self.default_ports = self.config.get('default_ports', settings.get('scanner.default_ports', '1-1000'))
         self.timeout = self.config.get('timeout', settings.get('scanner.timeout', 2))
         self.max_threads = self.config.get('max_threads', settings.get('scanner.max_threads', 50))
+        self.cancel_check = cancel_check
     
     def run(
         self,
@@ -158,14 +159,18 @@ class PortScanner(BaseModule):
             List of open port information
         """
         open_ports = []
-        
-        with ThreadPoolExecutor(max_workers=self.max_threads) as executor:
-            futures = {
-                executor.submit(self._check_port, target, port, timeout): port
-                for port in ports
-            }
-            
+        executor = ThreadPoolExecutor(max_workers=self.max_threads)
+        futures = {}
+
+        try:
+            for port in ports:
+                if self.cancel_check and self.cancel_check():
+                    break
+                futures[executor.submit(self._check_port, target, port, timeout)] = port
+
             for future in as_completed(futures):
+                if self.cancel_check and self.cancel_check():
+                    break
                 port = futures[future]
                 try:
                     is_open, banner = future.result()
@@ -177,7 +182,12 @@ class PortScanner(BaseModule):
                         })
                 except Exception as e:
                     self.logger.debug(f"Error scanning port {port}: {e}")
-        
+        finally:
+            if self.cancel_check and self.cancel_check():
+                for future in futures:
+                    future.cancel()
+            executor.shutdown(wait=False, cancel_futures=True)
+
         return sorted(open_ports, key=lambda x: x['port'])
     
     def _check_port(

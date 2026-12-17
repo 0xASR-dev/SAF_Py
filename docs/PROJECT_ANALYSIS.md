@@ -281,9 +281,9 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
 | 41 | ✅ DONE 2026-12-17 · (found in #40) A scan that fails partway keeps the findings it already saved (each finding commits on its own); roll back or delete them on failure | 2 | 2 | 1 | 4.0 | Should | – |
 | 42 | ✅ DONE 2026-12-17 · (found in #40) Register/Login inputs have visible labels that are not linked to the inputs (`<label for>`), so screen readers announce them unnamed; sidebar shows app navigation while logged out | 2 | 2 | 1 | 4.0 | Should (a11y) | – |
 | 22 | API test suite (FastAPI TestClient; needs `httpx` dev dependency) | 4 | 4 | 3 | 5.3 | Must | 1, 7 |
-| 23 | A6 Real cancel (check status between steps, don't overwrite CANCELLED) | 3 | 3 | 2 | 4.5 | Should | 10 |
+| 23 | ✅ DONE 2026-12-17 · A6 Real cancel (check status between steps, don't overwrite CANCELLED) | 3 | 3 | 2 | 4.5 | Should | 10 |
 | 24 | D1 CVE + SSL enrichment for vulnerability_scan (standout) | 4 | 3 | 3 | 4.0 | Should | 4, 10 |
-| 25 | D4 Dockerfile + compose | 3 | 3 | 2 | 4.5 | Should | 8, 20 |
+| 25 | ✅ DONE 2026-12-17 · D4 Dockerfile + compose | 3 | 3 | 2 | 4.5 | Should | 8, 20 |
 | 26 | D2 ML anomaly option in API/UI | 4 | 3 | 3 | 4.0 | Should | 4 |
 | 27 | S5 Login rate limit | 3 | 2 | 2 | 3.0 | Should (security) | – |
 | 28 | UI error toasts instead of console.error | 2 | 3 | 2 | 3.0 | Should | – |
@@ -338,7 +338,7 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
 - Done: `execute_scan` and the `run_*` helpers are plain `def` (FastAPI runs them in a worker thread; `/health` stayed at 4-45 ms during a live port scan). Scheduler starts in the API lifespan (`SCHEDULER_ENABLED`, default true), loads active schedules, and stays in sync on create/update/toggle/delete. Scheduled runs create scans linked through `scheduled_scan_id`, bump `run_count`, and store `next_run_at` as UTC. Cron expressions are validated (400 for e.g. `99 * * * *`). A finished scan with HIGH/CRITICAL findings creates one summary alert (per scan, not per finding) owned by the scan's user. A scan cancelled while running keeps CANCELLED and its results are discarded (this also covers part of backlog #23). Scans and ScanDetails refresh every 3 s while pending or running. Also fixed: emoji `print` at startup (B6), pending-job crash in `get_jobs`.
 - Decision: one alert per scan, not per finding, so a log with 15 HIGH lines gives one alert.
 - Verified: `tests/test_automation.py` (12 tests); full suite 77+ passed, only the 3 old detector failures remain; live run on a scratch DB: a `* * * * *` schedule produced 2 completed scans, 2 alerts, `run_count` 2.
-- Limits: the scheduler is in-process, so run a single API worker (with several, every worker runs every job). Jobs wait in memory and are reloaded from the DB on restart. Cancel does not stop a scan already running; it only keeps its status and discards results (true interruption is backlog #23). Polling has no UI test (build only).
+- Limits: the scheduler is in-process, so run a single API worker (with several, every worker runs every job). Jobs wait in memory and are reloaded from the DB on restart. Real cancellation now stops further port/vulnerability work; log/network stages also check cancellation between runs but cannot interrupt an already-running third-party/module call. Polling has no UI test (build only).
 - Observed, not fixed: port scans are slow on closed Windows localhost ports (1-3000 took over 75 s at 10 threads); consider raising `scanner.max_threads` or lowering timeouts.
 - Original plan, kept for reference:
 - **Goal:** scheduled scans run; HIGH/CRITICAL findings raise alerts; the UI shows progress.
@@ -414,3 +414,15 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
 - #41: when a scan fails, `execute_scan` now deletes the findings and alerts it already saved and resets the scan's counts and risk score to 0 before marking it FAILED. Test: `test_scan_failing_while_saving_keeps_no_partial_findings` (fails on the third saved finding; old code left 2 behind).
 - #42: every form label is linked to its field with `for`/`id` (Login, Register, New Scan, New Schedule). Logged-out pages no longer show the app navigation or the New Scan button. The log-out icon has an accessible name ("Log out"), and logging out now goes to the login page.
 - Verified: full suite passes; in the browser, Register fields are announced as Email / Username / Full Name / Password, labels resolve on Login, nav and New Scan are hidden when logged out and back after login, and log out lands on /login.
+
+### 11. Docker demo and real cancel (backlog #25, #23) — DONE 2026-12-17 (built by the user, reviewed)
+- User's work: `Dockerfile` (API), `frontend/Dockerfile` + `nginx.conf` (built SPA, proxies `/api`, `/docs`, `/openapi.json`), `docker-compose.yml` (named volume `saf-py-data`, health check), README "Docker demo" section. Cancel: `PortScanner` takes a `cancel_check`, stops submitting ports and cancels pending ones; each scan stage checks for cancellation.
+- Review findings, fixed:
+  - The new port-scanner cancel test passed without testing anything: it replaced a method with a 3-argument function, so every port raised inside the thread pool, 0 ports were checked and cancel never triggered. Fixed (method signature + a realistic per-port delay); added `test_cancel_stops_a_running_port_scan` end to end through `execute_scan`.
+  - `_call_with_cancel_check` inspected function signatures so test fakes without `cancel_check` still worked. Removed; the runners are always called with `cancel_check` and the fakes accept it.
+  - The cancel check refreshed the scan from the database for every port (about 2,000 queries for a 1,000-port scan). Now at most twice a second.
+  - CVE/TLS enrichment ignored cancel (each NVD lookup can take seconds). It now stops between ports.
+  - `docker-compose.yml` had a fixed `SECRET_KEY` committed in the file, so anyone could forge logins on any copy of the demo. It now reads `SECRET_KEY` (required) and `NVD_API_KEY` from `.env`.
+  - `.dockerignore` did not exclude `.env`, `data/alerts.log` or `data/reports/`; the last two were copied into the image. Now excluded.
+  - README: Docker needs `.env` with `SECRET_KEY`; `127.0.0.1` inside the container is the container itself.
+- Verified: 130 tests pass; `docker compose config` valid and fails clearly without `SECRET_KEY`; API image rebuilt under a separate project name, contains no `.env`, reports or alert log, starts with health 200 and returns 401 without a token. The user's running `saf_py` stack was not touched.

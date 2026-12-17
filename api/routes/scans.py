@@ -6,6 +6,7 @@ CRUD and execution endpoints for security scans.
 """
 
 import asyncio
+import time
 from datetime import datetime
 from typing import List, Optional
 from enum import Enum
@@ -129,17 +130,27 @@ def execute_scan(scan_id: int, db_session_factory):
 
         ScanCRUD.update_status(db, scan_id, ScanStatus.RUNNING)
 
+        last_check = {'at': 0.0, 'cancelled': False}
+
+        def is_cancelled():
+            # Runners call this per port; hit the database at most twice a second
+            now = time.monotonic()
+            if now - last_check['at'] >= 0.5:
+                db.refresh(scan)
+                last_check.update(at=now, cancelled=scan.status == ScanStatus.CANCELLED)
+            return last_check['cancelled']
+
         findings = []
         if scan.scan_type == ScanType.PORT_SCAN:
-            findings = run_port_scan(scan.target, scan.config or {})
+            findings = run_port_scan(scan.target, scan.config or {}, cancel_check=is_cancelled)
         elif scan.scan_type == ScanType.VULNERABILITY_SCAN:
-            findings = run_vulnerability_scan(scan.target, scan.config or {})
+            findings = run_vulnerability_scan(scan.target, scan.config or {}, cancel_check=is_cancelled)
         elif scan.scan_type == ScanType.LOG_ANALYSIS:
-            findings = run_log_analysis(scan.target, scan.config or {})
+            findings = run_log_analysis(scan.target, scan.config or {}, cancel_check=is_cancelled)
         elif scan.scan_type == ScanType.NETWORK_MONITOR:
-            findings = run_network_monitor(scan.config or {})
+            findings = run_network_monitor(scan.config or {}, cancel_check=is_cancelled)
         elif scan.scan_type == ScanType.FULL_SCAN:
-            findings = run_full_scan(scan.target, scan.config or {})
+            findings = run_full_scan(scan.target, scan.config or {}, cancel_check=is_cancelled)
 
         # Cancelled while running: keep CANCELLED, discard results
         db.refresh(scan)
@@ -208,11 +219,13 @@ def execute_scan(scan_id: int, db_session_factory):
         db.close()
 
 
-def scan_ports(target: str, config: dict) -> tuple:
+def scan_ports(target: str, config: dict, cancel_check=None) -> tuple:
     """Port scan plus service-rule mapping. Returns (raw scanner results, findings)."""
-    scanner = PortScanner()
+    scanner = PortScanner(cancel_check=cancel_check)
     ports = config.get('ports', '1-1000')
     results = scanner.run(target=target, ports=ports)
+    if cancel_check and cancel_check():
+        return results, []
     
     findings = []
     for port_info in results.get('open_ports', []):
@@ -234,20 +247,25 @@ def scan_ports(target: str, config: dict) -> tuple:
     return results, findings
 
 
-def run_port_scan(target: str, config: dict) -> list:
+def run_port_scan(target: str, config: dict, cancel_check=None) -> list:
     """Run port scan."""
-    return scan_ports(target, config)[1]
+    return scan_ports(target, config, cancel_check=cancel_check)[1]
 
 
-def run_vulnerability_scan(target: str, config: dict) -> list:
+def run_vulnerability_scan(target: str, config: dict, cancel_check=None) -> list:
     """Port scan, then version detection, NVD CVE lookup and TLS checks on open ports."""
-    results, findings = scan_ports(target, config)
-    findings.extend(enrich_open_ports(target, results.get('open_ports', [])))
+    results, findings = scan_ports(target, config, cancel_check=cancel_check)
+    if cancel_check and cancel_check():
+        return []
+    findings.extend(enrich_open_ports(target, results.get('open_ports', []),
+                                      cancel_check=cancel_check))
     return findings
 
 
-def run_log_analysis(log_path: str, config: dict) -> list:
+def run_log_analysis(log_path: str, config: dict, cancel_check=None) -> list:
     """Run log analysis."""
+    if cancel_check and cancel_check():
+        return []
     parser = LogParser()
     detector = ThreatDetector()
     
@@ -259,26 +277,32 @@ def run_log_analysis(log_path: str, config: dict) -> list:
     return threat_results.get('findings', [])
 
 
-def run_network_monitor(config: dict) -> list:
+def run_network_monitor(config: dict, cancel_check=None) -> list:
     """Run network monitoring."""
+    if cancel_check and cancel_check():
+        return []
     analyzer = TrafficAnalyzer()
     results = analyzer.run()
     return results.get('findings', [])
 
 
-def run_full_scan(target: str, config: dict) -> list:
+def run_full_scan(target: str, config: dict, cancel_check=None) -> list:
     """Run full security scan."""
     findings = []
     
     # Port scan with CVE / TLS enrichment
-    findings.extend(run_vulnerability_scan(target, config))
+    findings.extend(run_vulnerability_scan(target, config, cancel_check=cancel_check))
+    if cancel_check and cancel_check():
+        return []
     
     # Network monitor
-    findings.extend(run_network_monitor(config))
+    findings.extend(run_network_monitor(config, cancel_check=cancel_check))
+    if cancel_check and cancel_check():
+        return []
     
     # Log analysis if path provided
     if config.get('log_path'):
-        findings.extend(run_log_analysis(config['log_path'], config))
+        findings.extend(run_log_analysis(config['log_path'], config, cancel_check=cancel_check))
     
     return findings
 
