@@ -276,7 +276,8 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
 | 18 | B2 Apply status filter in list_scans | 2 | 3 | 1 | 6.0 | Must | – |
 | 19 | B8 Move change-password/profile to JSON body | 3 | 2 | 1 | 6.0 | Must (security) | – |
 | 20 | E3 Clean requirements (remove unused, pin) | 2 | 3 | 1 | 6.0 | Must | 12 |
-| 21 | S6 `npm audit fix` (non-breaking) + pip-audit | 3 | 2 | 1 | 6.0 | Must (security) | – |
+| 21 | 🟡 PARTLY DONE 2026-12-17 · S6 `npm audit fix` (non-breaking) + pip-audit | 3 | 2 | 1 | 6.0 | Must (security) | – |
+| 40 | (found in #21) Upgrade Vite 5 to 6.4.6+ (major) to clear the last 2 dev-server advisories | 3 | 2 | 2 | 3.0 | Should (security) | 21 |
 | 22 | API test suite (FastAPI TestClient; needs `httpx` dev dependency) | 4 | 4 | 3 | 5.3 | Must | 1, 7 |
 | 23 | A6 Real cancel (check status between steps, don't overwrite CANCELLED) | 3 | 3 | 2 | 4.5 | Should | 10 |
 | 24 | D1 CVE + SSL enrichment for vulnerability_scan (standout) | 4 | 3 | 3 | 4.0 | Should | 4, 10 |
@@ -393,3 +394,8 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
 - Before: one CRITICAL, or 20 open ports, already scored 10/10.
 - Verified: `tests/test_risk_score.py` (20 tests); full suite 124 passed. Scores stored for earlier scans are not recalculated.
 - Also this session: MIT `LICENSE` added (README links it); user replaced `SECRET_KEY` (verified ≥ 32 chars and accepted by the startup check) and set `NVD_API_KEY` (verified: NVD answers HTTP 200, request spacing now 0.6 s); `psutil` installed in `.venv`.
+
+### 8. S6 npm audit fix (backlog #21) — PARTLY DONE 2026-12-17
+- Done: `npm audit fix` without `--force`; only `frontend/package-lock.json` changed. 15 advisories (1 critical, 10 high, 4 moderate) down to 2. Now: vue 3.5.47, axios 1.22.0, follow-redirects 1.16.3, postcss 8.5.35, rollup 4.71.1.
+- Left: `vite` 5.4.21 (critical) and its bundled `esbuild` 0.21.5 (moderate). All of them affect the **development server** (`npm run dev`): path traversal, cross-origin requests, and remote code execution when the dev server is exposed on the network. They do not affect the built files in `dist/`. Fixing needs a major Vite upgrade (npm suggests 8.x; the listed ranges end at 6.4.6), which may need `@vitejs/plugin-vue` and config changes. Until then, do not run `npm run dev -- --host`.
+- Verified: `npm run build` passes after the fix. `pip-audit` for Python dependencies not run yet.
