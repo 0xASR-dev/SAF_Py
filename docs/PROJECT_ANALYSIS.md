@@ -344,7 +344,11 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
 - **Tests:** a scheduler unit test with a fake session factory; an API test that a HIGH finding creates an alert.
 - **Risks:** with `uvicorn --reload` or multiple workers, the in-process scheduler could run twice. Document a single-worker setup.
 
-### 5. Proof for reviewers: tests, CI, README (backlog #5, #6, #13, #22)
+### 5. Proof for reviewers: tests, CI, README (backlog #5, #6, #13, #22) — DONE 2026-12-17
+- Done: `ThreatDetector.run` builds a DataFrame from `entries` when none is passed (fixes the 3 failing tests and lets frequency/IP checks run). `requirements.txt`: added `psutil`, `email-validator` (needed by `EmailStr`), pinned `bcrypt<5` (passlib 1.7.4 breaks on bcrypt 5) and `apscheduler<4` (v4 API differs); removed unused `python-nmap`, `scapy`, `reportlab`, `alembic` (also covers backlog #12, #20). `.github/workflows/ci.yml` runs pytest (Python 3.11) and the frontend build (Node 20). README rewritten: honest feature table, CLI and web setup, env vars, target allowlist, single-worker note, known limitations; the broken LICENSE link and MIT claim were removed.
+- Verified: full suite 81 passed, 0 failed (local venv). All requirements satisfied by the local venv except `psutil`, which is not installed there yet.
+- Not verified: CI has not run (no remote). The new requirement pins were checked against the local venv only, not a fresh install.
+- Original plan, kept for reference:
 - **Goal:** tests green, an API test suite, CI badge, and a README that matches reality.
 - **Files:** `detector.py:160`; `tests/test_api.py` (new); `.github/workflows/ci.yml` (new); `README.md`; `requirements.txt` (+ `psutil`, + `httpx` as a dev dependency).
 - **Done when:** `pytest` reports 0 failures, CI passes on push, and the README covers CLI, API and UI setup with an honest feature matrix.

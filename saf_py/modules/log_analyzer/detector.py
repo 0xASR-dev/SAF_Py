@@ -151,7 +151,10 @@ class ThreatDetector(BaseModule):
         self.start()
         
         entries = log_data.get('entries', [])
-        df = log_data.get('dataframe', pd.DataFrame())
+        df = log_data.get('dataframe')
+        if df is None:
+            # Callers may pass entries only; build the frame so frequency/IP checks still run
+            df = pd.DataFrame(entries)
         
         findings = []
         

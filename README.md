@@ -1,237 +1,163 @@
 # SAF-Py: Security Automation Framework
 
-<div align="center">
+![Python](https://img.shields.io/badge/Python-3.11-blue)
+![FastAPI](https://img.shields.io/badge/API-FastAPI-009688)
+![Vue](https://img.shields.io/badge/UI-Vue%203-42b883)
 
-![SAF-Py](https://img.shields.io/badge/SAF--Py-Security%20Framework-blue?style=for-the-badge)
-![Python](https://img.shields.io/badge/Python-3.8+-green?style=for-the-badge&logo=python)
-![License](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)
+A Python toolkit that automates routine security checks: port scanning, log threat detection, ML anomaly detection, alerting and report generation. You can use it from a **command line** or from a **web dashboard** (FastAPI backend + Vue 3 frontend). Both use the same engine modules.
 
-**A Python-based security automation framework for vulnerability scanning, log analysis, network monitoring, and ML-driven anomaly detection.**
-
-</div>
+> **Legal:** only scan systems you own or have written permission to test. Port scanning can trigger alarms on monitored networks.
 
 ---
 
-## 🚀 Features
+## What works today
 
-- **🔍 Vulnerability Scanner** - Port scanning, service detection, and vulnerability mapping
-- **📊 Log Analyzer** - Multi-format log parsing with threat detection rules
-- **🌐 Network Monitor** - Traffic analysis and suspicious connection detection
-- **🤖 ML Anomaly Detection** - Isolation Forest and statistical anomaly detection
-- **🚨 Alert System** - Multi-level severity alerts with console and file output
-- **📋 Report Generator** - Professional HTML and JSON security reports
+| Area | Status | Notes |
+|---|---|---|
+| TCP port scan | ✅ | Socket connect scan with a thread pool. No SYN or UDP scanning |
+| Service detection | 🟡 | Port-number lookup only (e.g. 3306 is "MySQL"); no banner or version check yet |
+| Vulnerability mapping | 🟡 | Rule table keyed on service name ("MySQL port open" is CRITICAL). No CVE matching yet |
+| Log parsing | ✅ | auth, syslog, Apache and Nginx formats, auto-detected |
+| Log threat detection | ✅ | Regex rules (brute force, SQL injection, XSS, privilege escalation...) plus per-IP failure counts |
+| ML anomaly detection | 🟡 | Isolation Forest + z-score on log features. **CLI only** (`--ml`) |
+| Network monitor | 🟡 | Inspects the machine SAF-Py runs on (connections, listeners on known backdoor ports). No packet capture |
+| Alerts | ✅ | Web: scans with HIGH/CRITICAL findings raise an alert. CLI: console + `data/alerts.log` |
+| Reports | ✅ | HTML, JSON (CLI and web), CSV (web). No PDF yet |
+| Scheduled scans | ✅ | Cron expressions, run by an in-process scheduler |
+| Accounts | ✅ | Register / login with JWT. Each user sees only their own scans, alerts and schedules |
+| Email alerts, SSL/TLS analysis, NVD CVE lookup, PCAP analysis | ⬜ | Code exists in `saf_py/modules/` but is not connected yet |
+
+Full audit, backlog and known issues: [docs/PROJECT_ANALYSIS.md](docs/PROJECT_ANALYSIS.md).
 
 ---
 
-## 📦 Installation
+## Architecture
+
+```
+          CLI (main.py)                  Vue 3 dashboard (frontend/)
+                 │                                 │  axios, JWT
+                 │                                 ▼
+                 │                     FastAPI (api/)  ── SQLite / PostgreSQL
+                 │                       │  auth, scans, alerts, reports,
+                 │                       │  scheduled scans, dashboard
+                 ▼                       ▼
+        saf_py/modules: scanner · log_analyzer · ml_engine ·
+                        network_monitor · alerting · reporting
+```
+
+Scans started from the web app run in a background worker thread. Findings, alerts and schedules are stored in the database. Reports are written to `data/reports/`.
+
+---
+
+## Setup
+
+Requires Python 3.11 and (for the dashboard) Node.js 20.
 
 ```bash
-# Clone the repository
-cd SAF_Py
-
-# Create virtual environment (recommended)
-python -m venv venv
-source venv/bin/activate  # Linux/Mac
-# or
-.\venv\Scripts\activate  # Windows
-
-# Install dependencies
+python -m venv .venv
+# Windows: .venv\Scripts\activate    Linux/Mac: source .venv/bin/activate
 pip install -r requirements.txt
+
+cp .env.example .env      # then edit it, see "Configuration"
 ```
 
-### Optional: Install Nmap (for enhanced port scanning)
-- **Windows**: Download from [nmap.org](https://nmap.org/download.html)
-- **Linux**: `sudo apt install nmap`
-- **Mac**: `brew install nmap`
+### Run the CLI
 
----
-
-## 🎯 Quick Start
-
-### Run Demo
 ```bash
-python main.py demo
-```
-
-### Port Scan
-```bash
-# Scan a target
-python main.py scan --target 192.168.1.1 --ports 1-1000
-
-# Quick scan with report
-python main.py scan --target 192.168.1.1 --report data/reports/scan_report
-```
-
-### Log Analysis
-```bash
-# Analyze log file
-python main.py analyze-logs --path /var/log/auth.log
-
-# With ML anomaly detection
-python main.py analyze-logs --path logs/access.log --ml --report data/reports/log_report
-```
-
-### Network Check
-```bash
+python main.py demo                                   # scans localhost, analyses data/sample_logs
+python main.py scan --target 127.0.0.1 --ports 1-1000 --report data/reports/scan
+python main.py analyze-logs --path data/sample_logs/auth.log --ml --report data/reports/logs
 python main.py network-check
+python main.py full-scan --target 127.0.0.1 --logs data/sample_logs/auth.log --output data/reports/full
 ```
 
-### Full Security Scan
+### Run the web app
+
 ```bash
-python main.py full-scan --target 192.168.1.1 --logs /var/log/auth.log --output myreport
+# terminal 1: API on http://localhost:8000  (interactive docs at /docs)
+python -m uvicorn api.main:app --port 8000
+
+# terminal 2: dashboard on http://localhost:5173 (proxies /api to :8000)
+cd frontend
+npm ci
+npm run dev
 ```
+
+Open http://localhost:5173, register an account and start a scan. On Windows, if the console is not UTF-8, set `PYTHONIOENCODING=utf-8`.
+
+Run **one** API worker. The scheduler lives inside the API process, so several workers would each run every scheduled scan.
 
 ---
 
-## 📁 Project Structure
+## Configuration
 
-```
-SAF_Py/
-├── saf_py/
-│   ├── config/          # Configuration management
-│   ├── core/            # Base classes and logging
-│   ├── modules/
-│   │   ├── scanner/     # Port scanning & vulnerability mapping
-│   │   ├── log_analyzer/# Log parsing & threat detection
-│   │   ├── network_monitor/  # Network traffic analysis
-│   │   ├── ml_engine/   # ML anomaly detection
-│   │   ├── alerting/    # Alert management
-│   │   └── reporting/   # Report generation
-│   └── utils/           # Helper utilities
-├── data/
-│   ├── sample_logs/     # Sample log files for testing
-│   └── reports/         # Generated reports
-├── tests/               # Unit tests
-├── main.py              # CLI entry point
-├── config.yaml          # Configuration file
-└── requirements.txt     # Dependencies
-```
+### `.env`
 
----
+| Variable | Required | Purpose |
+|---|---|---|
+| `SECRET_KEY` | **yes** | Signs login tokens. The API refuses to start without it or with the example value. Generate one: `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+| `DATABASE_URL` | no | Default in `.env.example` is PostgreSQL; `sqlite:///data/saf_py.db` works for local use |
+| `ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES` | no | JWT settings (HS256, 30 minutes) |
+| `API_HOST`, `API_PORT`, `DEBUG` | no | Used by `python -m api.main`; `DEBUG` defaults to off |
+| `SCHEDULER_ENABLED` | no | `false` disables scheduled scans (default `true`) |
+| `SMTP_*`, `ALERT_EMAIL_TO`, `NVD_API_KEY` | no | For modules that are not connected yet |
 
-## ⚙️ Configuration
+### Scan target allowlist (`config.yaml`, `api:` section)
 
-Edit `config.yaml` to customize:
+The web app only accepts scan targets from these lists, so an account cannot make the server read arbitrary files or scan other networks:
 
 ```yaml
-scanner:
-  default_ports: "1-1000"
-  timeout: 30
-
-log_analyzer:
-  failed_login_threshold: 5
-  time_window_minutes: 10
-
-ml_engine:
-  contamination: 0.1
-  anomaly_threshold: 0.5
-
-alerting:
-  console_output: true
-  log_to_file: true
+api:
+  allowed_log_dirs:          # log analysis: files must be inside these folders
+    - "data/sample_logs"
+    - "data/logs"
+  allowed_scan_networks:     # port / vulnerability / full scans: target must resolve here
+    - "127.0.0.0/8"
+    - "10.0.0.0/8"
+    - "172.16.0.0/12"
+    - "192.168.0.0/16"
 ```
+
+Put your own log files in `data/logs/`. The CLI is not restricted: it runs with your own permissions.
+
+Other module settings (port ranges, timeouts, thread count, ML contamination) are in the rest of `config.yaml`.
 
 ---
 
-## 🔧 Module Usage
+## Tests
 
-### Port Scanner
-```python
-from saf_py.modules.scanner import PortScanner, VulnerabilityMapper
-
-scanner = PortScanner()
-results = scanner.run(target="192.168.1.1", ports="1-1000")
-
-vuln_mapper = VulnerabilityMapper()
-vulns = vuln_mapper.run(results)
-```
-
-### Log Analyzer
-```python
-from saf_py.modules.log_analyzer import LogParser, ThreatDetector
-
-parser = LogParser()
-logs = parser.run(log_path="/var/log/auth.log")
-
-detector = ThreatDetector()
-threats = detector.run(logs)
-```
-
-### ML Anomaly Detection
-```python
-from saf_py.modules.ml_engine import AnomalyDetector
-
-detector = AnomalyDetector()
-results = detector.run(data=dataframe)
-```
-
-### Report Generation
-```python
-from saf_py.modules.reporting import ReportGenerator
-
-report_gen = ReportGenerator()
-report = report_gen.run(
-    findings=all_findings,
-    output_path="data/reports/report",
-    title="Security Assessment"
-)
-```
-
----
-
-## ⚠️ Important Notes
-
-- **Legal**: Only scan systems you own or have explicit permission to test
-- **Privileges**: Some features require administrator/root access
-- **Network**: Port scanning may trigger security alerts on monitored networks
-
----
-
-## 📊 Sample Reports
-
-Reports are generated in both **JSON** (machine-readable) and **HTML** (human-readable) formats:
-
-- Executive summary with risk assessment
-- Detailed findings with severity levels
-- Actionable recommendations
-- Professional dark-themed styling
-
----
-
-## 🛠️ Development
-
-### Run Tests
 ```bash
-python -m pytest tests/ -v
+python -m pytest tests -q
 ```
 
-### Add Custom Detection Rule
-```python
-detector = ThreatDetector()
-detector.add_rule(
-    rule_id="CUSTOM-001",
-    name="Custom Detection",
-    pattern=r"suspicious_pattern",
-    severity="HIGH",
-    category="custom",
-    description="Custom detection rule"
-)
+Covers the scanner, log analyzer, ML engine, alerting, and the API routes (severity handling, ownership checks, target allowlist, report escaping, scheduler). CI runs the tests and the frontend build on every push (`.github/workflows/ci.yml`).
+
+---
+
+## Project structure
+
+```
+api/                 FastAPI app and routes
+frontend/            Vue 3 + Vite + Tailwind dashboard
+saf_py/
+  config/            config.yaml loader
+  core/              base module class, logging
+  database/          SQLAlchemy models and CRUD
+  modules/           scanner, log_analyzer, ml_engine, network_monitor, alerting, reporting
+  scheduler/         APScheduler wrapper for scheduled scans
+  utils/             helpers (port parsing, target allowlist)
+data/sample_logs/    sample auth and access logs
+docs/                project analysis and backlog
+tests/               pytest suite
+main.py              CLI entry point
+config.yaml          module and API settings
 ```
 
 ---
 
-## 📜 License
+## Known limitations
 
-MIT License - See [LICENSE](LICENSE) for details.
-
----
-
-## 👤 Author
-
-SAF-Py Security Automation Framework
-
----
-
-<div align="center">
-<strong>🛡️ Stay Secure with SAF-Py</strong>
-</div>
+- No admin UI: every registered account is a normal user. Registration is open.
+- Database tables are created at startup (`create_all`); there are no migrations. A schema change means resetting the local database.
+- Cancelling a scan keeps it marked cancelled and discards its results, but does not stop a scan that is already running.
+- Login tokens are stored in the browser's `localStorage`; there is no refresh token.
