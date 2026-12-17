@@ -20,7 +20,7 @@ from saf_py.database.models import User, Scan, ScanType, ScanStatus, Severity
 from api.routes.auth import get_current_user
 from saf_py.config.settings import Settings
 from saf_py.core.logger import get_logger
-from saf_py.utils.helpers import check_log_path, check_scan_host
+from saf_py.utils.helpers import check_log_path, check_scan_host, risk_score
 
 # Import scan modules
 from saf_py.modules.scanner import PortScanner, VulnerabilityMapper
@@ -177,15 +177,8 @@ def execute_scan(scan_id: int, db_session_factory):
                 extra_data=finding_data.get('extra_data') or meta or None
             )
 
-        risk_score = min(10.0, (
-            severity_counts['CRITICAL'] * 10 +
-            severity_counts['HIGH'] * 7 +
-            severity_counts['MEDIUM'] * 4 +
-            severity_counts['LOW'] * 2 +
-            severity_counts['INFO'] * 0.5
-        ))
-
-        ScanCRUD.update_results(db, scan_id, len(findings), severity_counts, risk_score)
+        ScanCRUD.update_results(db, scan_id, len(findings), severity_counts,
+                                risk_score(severity_counts))
         ScanCRUD.update_status(db, scan_id, ScanStatus.COMPLETED)
 
         # One summary alert per scan (not one per finding) keeps the Alerts page readable

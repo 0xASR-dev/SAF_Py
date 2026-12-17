@@ -270,7 +270,7 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
 | 12 | Add `psutil` to requirements | 3 | 4 | 1 | 12.0 | Must | – |
 | 13 | D5 CI (pytest + build) | 3 | 4 | 1 | 12.0 | Must | 2, 5 |
 | 14 | S2 Target allowlist: restrict log paths to a configured dir; host/CIDR allowlist for scans | 5 | 4 | 2 | 10.0 | Must (security) | – |
-| 15 | B3 Meaningful risk score (e.g. max severity + diminishing sum) and one shared function | 3 | 3 | 1 | 9.0 | Must | 1 |
+| 15 | ✅ DONE 2026-12-17 · B3 Meaningful risk score (e.g. max severity + diminishing sum) and one shared function | 3 | 3 | 1 | 9.0 | Must | 1 |
 | 16 | A1 Start scheduler in lifespan; sync jobs on create/update/toggle/delete; set `scheduled_scan_id` | 4 | 4 | 2 | 8.0 | Must | 7 |
 | 17 | A2 Create Alerts from HIGH/CRITICAL findings (optionally email via existing sender) | 4 | 4 | 2 | 8.0 | Must | 1, 7 |
 | 18 | B2 Apply status filter in list_scans | 2 | 3 | 1 | 6.0 | Must | – |
@@ -293,7 +293,7 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
 | 35 | Remove committed artifacts (fullreport.*, data/reports samples) | 1 | 2 | 1 | 2.0 | Should | 2 |
 | 36 | Settings page editable | 1 | 1 | 2 | 0.5 | Could | – |
 | 37 | (found in #3) Passwords over 72 bytes: `get_password_hash` truncates but `verify_password` does not, so such passwords may fail to log in (`auth.py` get_password_hash). Add `max_length=72` or truncate in both | 2 | 2 | 1 | 4.0 | Should (security) | – |
-| 38 | (found in #3) Local `.env` `SECRET_KEY` is shorter than 32 characters; regenerate with `secrets.token_urlsafe(48)` | 3 | 2 | 1 | 6.0 | Must (security, user action) | – |
+| 38 | ✅ DONE 2026-12-17 (by user, verified ≥ 32 chars) · Local `.env` `SECRET_KEY` was shorter than 32 characters | 3 | 2 | 1 | 6.0 | Must (security, user action) | – |
 | 39 | (found in #3) Document the scan target allowlist (`config.yaml` `api:`) in the README | 2 | 4 | 1 | 8.0 | Must | #6 README |
 | W1 | Alembic migrations / PostgreSQL | – | – | – | – | Won't (now) | SQLite is fine for a demo |
 | W2 | Real packet capture (scapy/pyshark) in API | – | – | – | – | Won't (now) | Needs admin rights; poor demo value |
@@ -387,3 +387,9 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
 3. Registration: keep it open for the demo, or make the first registered user the admin and close registration after that?
 4. Scan targets: what should the default allowlist be? Suggestion: log files under `data/` only, and port scans limited to private ranges (127.0.0.0/8, 10/8, 172.16/12, 192.168/16) unless an admin overrides.
 5. Dev dependencies: may I add `httpx` (API tests) and `ruff` (lint) to the project?
+
+### 7. B3 risk score (backlog #15) — DONE 2026-12-17
+- Done: one shared `risk_score()` / `risk_level()` in `saf_py/utils/helpers.py`, used by the API scan runner, `ReportGenerator` and `VulnerabilityMapper` (three different formulas removed). The worst severity sets the band (one CRITICAL 8.5, HIGH 6.5, MEDIUM 4.5, LOW 2.5; INFO-only 0); further findings add 0.5 / 0.3 / 0.1 / 0.05 each but never reach the next band (CRITICAL caps at 10). `ReportGenerator.run` now also returns `risk_score` and `risk_level`.
+- Before: one CRITICAL, or 20 open ports, already scored 10/10.
+- Verified: `tests/test_risk_score.py` (20 tests); full suite 124 passed. Scores stored for earlier scans are not recalculated.
+- Also this session: MIT `LICENSE` added (README links it); user replaced `SECRET_KEY` (verified ≥ 32 chars and accepted by the startup check) and set `NVD_API_KEY` (verified: NVD answers HTTP 200, request spacing now 0.6 s); `psutil` installed in `.venv`.

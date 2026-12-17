@@ -260,3 +260,44 @@ def check_scan_host(target: str, allowed_networks: Optional[List[str]] = None) -
     if not any(ip in ipaddress.ip_network(n) for n in networks):
         raise ValueError(f"Target {target} ({ip}) is not in an allowed network: {', '.join(networks)}")
     return target
+
+
+# Risk score: the worst severity picks a band (matching risk_level thresholds);
+# each further finding adds a little, but never enough to reach the next band.
+_RISK_BANDS = {           # severity: (band floor, band ceiling)
+    'CRITICAL': (8.5, 10.0),
+    'HIGH': (6.5, 7.9),
+    'MEDIUM': (4.5, 5.9),
+    'LOW': (2.5, 3.9),
+}
+_RISK_EXTRA = {'CRITICAL': 0.5, 'HIGH': 0.3, 'MEDIUM': 0.1, 'LOW': 0.05}
+
+
+def risk_score(severity_counts: dict) -> float:
+    """
+    0-10 risk score from finding counts per severity.
+
+    One CRITICAL scores 8.5, one HIGH 6.5, one MEDIUM 4.5, one LOW 2.5;
+    INFO-only results (e.g. open ports) score 0. Extra findings raise the
+    score inside the worst severity's band only.
+    """
+    c = {k.upper(): v for k, v in severity_counts.items()}
+    worst = next((s for s in _RISK_BANDS if c.get(s, 0) > 0), None)
+    if worst is None:
+        return 0.0
+    floor, ceiling = _RISK_BANDS[worst]
+    extra = sum(c.get(s, 0) * w for s, w in _RISK_EXTRA.items()) - _RISK_EXTRA[worst]
+    return round(min(floor + extra, ceiling), 1)
+
+
+def risk_level(score: float) -> str:
+    """Risk level label for a 0-10 score."""
+    if score >= 8:
+        return 'CRITICAL'
+    if score >= 6:
+        return 'HIGH'
+    if score >= 4:
+        return 'MEDIUM'
+    if score >= 2:
+        return 'LOW'
+    return 'MINIMAL'

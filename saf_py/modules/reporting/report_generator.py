@@ -12,7 +12,7 @@ from pathlib import Path
 
 from saf_py.core.base_module import BaseModule
 from saf_py.config.settings import Settings
-from saf_py.utils.helpers import ensure_directory, sanitize_filename
+from saf_py.utils.helpers import ensure_directory, sanitize_filename, risk_score, risk_level
 
 try:
     from jinja2 import Environment, FileSystemLoader, BaseLoader
@@ -369,6 +369,8 @@ class ReportGenerator(BaseModule):
             'title': title,
             'generated_files': generated_files,
             'total_findings': len(findings),
+            'risk_score': report_data['risk_score'],
+            'risk_level': report_data['risk_level'],
             'summary': self.get_summary()
         }
     
@@ -389,13 +391,13 @@ class ReportGenerator(BaseModule):
                 severity_counts[sev] += 1
         
         # Calculate risk score
-        risk_score = self._calculate_risk_score(severity_counts)
+        score = risk_score(severity_counts)
         
         # Generate executive summary
         executive_summary = None
         if self.include_executive_summary:
             executive_summary = self._generate_executive_summary(
-                findings, severity_counts, risk_score, target
+                findings, severity_counts, score, target
             )
         
         # Generate recommendations
@@ -410,8 +412,8 @@ class ReportGenerator(BaseModule):
             'generated_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
             'total_findings': len(findings),
             'severity_counts': severity_counts,
-            'risk_score': risk_score,
-            'risk_level': self._get_risk_level(risk_score),
+            'risk_score': score,
+            'risk_level': risk_level(score),
             'executive_summary': executive_summary,
             'findings': findings,
             'recommendations': recommendations,
@@ -421,20 +423,6 @@ class ReportGenerator(BaseModule):
                 'version': '1.0.0'
             }
         }
-    
-    def _calculate_risk_score(self, severity_counts: Dict[str, int]) -> float:
-        """Calculate risk score based on findings."""
-        weights = {'CRITICAL': 10, 'HIGH': 7, 'MEDIUM': 4, 'LOW': 2, 'INFO': 0.5}
-        total = sum(severity_counts.get(s, 0) * w for s, w in weights.items())
-        return min(10.0, total)
-    
-    def _get_risk_level(self, score: float) -> str:
-        """Get risk level string from score."""
-        if score >= 8: return 'CRITICAL'
-        if score >= 6: return 'HIGH'
-        if score >= 4: return 'MEDIUM'
-        if score >= 2: return 'LOW'
-        return 'MINIMAL'
     
     def _generate_executive_summary(
         self,
@@ -453,8 +441,8 @@ class ReportGenerator(BaseModule):
         if critical_high > 0:
             summary += f"Of these, {critical_high} are classified as Critical or High severity and require immediate attention. "
         
-        risk_level = self._get_risk_level(risk_score)
-        summary += f"The overall risk level is assessed as {risk_level} with a risk score of {risk_score:.1f}/10. "
+        level = risk_level(risk_score)
+        summary += f"The overall risk level is assessed as {level} with a risk score of {risk_score:.1f}/10. "
         
         if severity_counts.get('CRITICAL', 0) > 0:
             summary += "Critical vulnerabilities were identified that could lead to system compromise. Immediate remediation is strongly recommended."

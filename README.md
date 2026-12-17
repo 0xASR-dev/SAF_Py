@@ -167,3 +167,9 @@ config.yaml          module and API settings
 - Database tables are created at startup (`create_all`); there are no migrations. A schema change means resetting the local database.
 - Cancelling a scan keeps it marked cancelled and discards its results, but does not stop a scan that is already running.
 - Login tokens are stored in the browser's `localStorage`; there is no refresh token.
+
+---
+
+## License
+
+MIT. See [LICENSE](LICENSE).
