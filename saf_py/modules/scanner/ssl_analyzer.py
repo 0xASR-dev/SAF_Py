@@ -5,9 +5,10 @@ SSL/TLS Analyzer for SAF-Py
 Certificate and cipher suite analysis for HTTPS endpoints.
 """
 
+import ipaddress
 import ssl
 import socket
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any, List
 
 from saf_py.core.base_module import BaseModule
@@ -119,7 +120,7 @@ class SSLAnalyzer(BaseModule):
                             })
                             results['is_secure'] = False
                         
-                        if cert.get('days_until_expiry', 999) < 30:
+                        elif (cert.get('days_until_expiry') or 999) < 30:
                             results['findings'].append({
                                 'title': 'SSL Certificate Expiring Soon',
                                 'description': f"Certificate expires in {cert.get('days_until_expiry')} days",
@@ -226,15 +227,16 @@ class SSLAnalyzer(BaseModule):
                 
                 cert_info['subject'] = cert.subject.rfc4514_string()
                 cert_info['issuer'] = cert.issuer.rfc4514_string()
-                cert_info['not_before'] = cert.not_valid_before.isoformat()
-                cert_info['not_after'] = cert.not_valid_after.isoformat()
+                not_before, not_after = cert.not_valid_before_utc, cert.not_valid_after_utc
+                cert_info['not_before'] = not_before.isoformat()
+                cert_info['not_after'] = not_after.isoformat()
                 cert_info['serial_number'] = str(cert.serial_number)
                 cert_info['version'] = cert.version.name
                 
                 # Check expiry
-                now = datetime.utcnow()
-                cert_info['is_expired'] = now > cert.not_valid_after
-                delta = cert.not_valid_after - now
+                now = datetime.now(timezone.utc)
+                cert_info['is_expired'] = now > not_after
+                delta = not_after - now
                 cert_info['days_until_expiry'] = delta.days
                 
                 # Check self-signed
@@ -244,8 +246,16 @@ class SSLAnalyzer(BaseModule):
                 try:
                     san_ext = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName)
                     dns_names = san_ext.value.get_values_for_type(x509.DNSName)
-                    cert_info['hostname_match'] = host in dns_names or any(
-                        host.endswith(name.lstrip('*')) for name in dns_names if name.startswith('*')
+                    ip_names = san_ext.value.get_values_for_type(x509.IPAddress)
+                    try:
+                        host_ip = ipaddress.ip_address(host)
+                    except ValueError:
+                        host_ip = None
+                    cert_info['hostname_match'] = (
+                        host in dns_names
+                        or (host_ip is not None and host_ip in ip_names)
+                        or any(host.endswith(name.lstrip('*'))
+                               for name in dns_names if name.startswith('*'))
                     )
                 except x509.ExtensionNotFound:
                     # Check CN if no SAN

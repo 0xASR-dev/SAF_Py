@@ -356,6 +356,13 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
 
 **After these:** D1 (CVE + SSL enrichment) is the recommended standout feature.
 
+### 6. D1 CVE + SSL enrichment (backlog #24) — DONE 2026-12-17
+- Done: new `saf_py/modules/scanner/enrichment.py` fingerprints banners (OpenSSH, Apache, nginx, IIS, vsftpd, ProFTPD, Exim, MariaDB, MySQL), queries the NVD by CPE (`virtualMatchString`, `noRejected`), and turns the matches into CVE findings with `cve_id`, `cvss_score`, port and service (top `max_cves_per_service` by CVSS, plus a summary finding). TLS ports (`scanner.tls_ports`) go through `SSLAnalyzer`. Used by `vulnerability_scan` and `full_scan` in the API, and by `main.py scan --enrich` in the CLI. `CVELookup` now throttles requests (6 s without key, 0.6 s with `NVD_API_KEY`), caches per CPE, and returns None when the NVD is unavailable so the scan reports "CVE lookup unavailable" instead of a false "no CVEs".
+- Found and fixed while doing it: NVD's partial-CPE match also returns old CVEs marked "all versions" with no bounds (a live query for OpenSSH 8.9 gave 50 results, mostly 1999-2003, and cut off newer ones). CVEs are now kept only if NVD gives a version range or the exact version; all results are fetched (`resultsPerPage=2000`). Live result after the fix: 19 CVEs for OpenSSH 8.9, including CVE-2024-6387 and CVE-2023-38408. SSL analyzer: IP-address certificates no longer flagged as hostname mismatch; an expired certificate is no longer also reported as "expiring soon"; uses timezone-aware certificate dates. Old bug B4 fixed: port, service, target and metadata from module findings are now stored.
+- Removed: the hard-coded `SERVICE_CVE_MAP` in `cve_lookup.py`, which listed a libssh CVE for every SSH server.
+- Verified: `tests/test_vuln_enrichment.py` (23 tests; NVD mocked, TLS against a local server with generated certificates); full suite 104 passed; two live NVD requests; live `main.py scan --enrich` on localhost.
+- Limits: version matching cannot see distro backports (each CVE finding says so); NVD's own data still includes a few old CVEs with wide version ranges; HTTPS servers are not fingerprinted (TLS ports get certificate/protocol checks only); TLS protocol check reports only the negotiated version, not every version the server accepts.
+
 ---
 
 ## 10. Assumptions and decisions log

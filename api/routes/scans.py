@@ -24,6 +24,7 @@ from saf_py.utils.helpers import check_log_path, check_scan_host
 
 # Import scan modules
 from saf_py.modules.scanner import PortScanner, VulnerabilityMapper
+from saf_py.modules.scanner.enrichment import enrich_open_ports
 from saf_py.modules.log_analyzer import LogParser, ThreatDetector
 from saf_py.modules.network_monitor import TrafficAnalyzer
 from saf_py.modules.ml_engine import AnomalyDetector
@@ -157,6 +158,8 @@ def execute_scan(scan_id: int, db_session_factory):
             if severity in ALERT_SEVERITIES and (worst is None or severity == Severity.CRITICAL):
                 worst = severity
 
+            # Module findings built with Finding.to_dict() keep location data under 'metadata'
+            meta = finding_data.get('metadata') or {}
             FindingCRUD.create(
                 db,
                 scan_id=scan_id,
@@ -168,10 +171,10 @@ def execute_scan(scan_id: int, db_session_factory):
                 recommendation=finding_data.get('recommendation'),
                 cve_id=finding_data.get('cve_id'),
                 cvss_score=finding_data.get('cvss_score'),
-                target=finding_data.get('target'),
-                port=finding_data.get('port'),
-                service=finding_data.get('service'),
-                extra_data=finding_data.get('extra_data')
+                target=finding_data.get('target') or meta.get('target'),
+                port=finding_data.get('port') or meta.get('port'),
+                service=finding_data.get('service') or meta.get('service'),
+                extra_data=finding_data.get('extra_data') or meta or None
             )
 
         risk_score = min(10.0, (
@@ -207,8 +210,8 @@ def execute_scan(scan_id: int, db_session_factory):
         db.close()
 
 
-def run_port_scan(target: str, config: dict) -> list:
-    """Run port scan."""
+def scan_ports(target: str, config: dict) -> tuple:
+    """Port scan plus service-rule mapping. Returns (raw scanner results, findings)."""
     scanner = PortScanner()
     ports = config.get('ports', '1-1000')
     results = scanner.run(target=target, ports=ports)
@@ -230,12 +233,19 @@ def run_port_scan(target: str, config: dict) -> list:
     vuln_results = vuln_mapper.run(results)
     findings.extend(vuln_results.get('vulnerabilities', []))
     
-    return findings
+    return results, findings
+
+
+def run_port_scan(target: str, config: dict) -> list:
+    """Run port scan."""
+    return scan_ports(target, config)[1]
 
 
 def run_vulnerability_scan(target: str, config: dict) -> list:
-    """Run vulnerability scan."""
-    return run_port_scan(target, config)
+    """Port scan, then version detection, NVD CVE lookup and TLS checks on open ports."""
+    results, findings = scan_ports(target, config)
+    findings.extend(enrich_open_ports(target, results.get('open_ports', [])))
+    return findings
 
 
 def run_log_analysis(log_path: str, config: dict) -> list:
@@ -262,8 +272,8 @@ def run_full_scan(target: str, config: dict) -> list:
     """Run full security scan."""
     findings = []
     
-    # Port scan
-    findings.extend(run_port_scan(target, config))
+    # Port scan with CVE / TLS enrichment
+    findings.extend(run_vulnerability_scan(target, config))
     
     # Network monitor
     findings.extend(run_network_monitor(config))

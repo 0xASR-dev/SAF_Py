@@ -25,6 +25,7 @@ from saf_py.modules.scanner import PortScanner, VulnerabilityMapper
 from saf_py.modules.log_analyzer import LogParser, ThreatDetector
 from saf_py.modules.network_monitor import TrafficAnalyzer
 from saf_py.modules.ml_engine import AnomalyDetector
+from saf_py.modules.scanner.enrichment import enrich_open_ports
 from saf_py.modules.alerting import AlertManager
 from saf_py.modules.reporting import ReportGenerator
 
@@ -117,9 +118,24 @@ def cmd_scan(args):
             if vuln['severity'] in ['HIGH', 'CRITICAL']:
                 alert_manager.alert_from_finding(vuln, source='vulnerability_scanner')
     
+    # Version detection, NVD CVE lookup and TLS checks
+    enriched = []
+    if args.enrich:
+        enriched = enrich_open_ports(args.target, scan_results['open_ports'])
+        print(f"\n{'='*60}")
+        print("Version, CVE and TLS checks")
+        print(f"{'='*60}")
+        if not enriched:
+            print("  No product versions identified on open ports.")
+        for finding in enriched:
+            print(f"  [{finding['severity']}] {finding['title']}")
+            if finding['severity'] in ['HIGH', 'CRITICAL']:
+                alert_manager.alert_from_finding(finding, source='vulnerability_scanner')
+    
     # Generate report if requested
     if args.report:
-        all_findings = scan_results.get('results', []) + vuln_results.get('vulnerabilities', [])
+        all_findings = (scan_results.get('results', []) + vuln_results.get('vulnerabilities', [])
+                        + enriched)
         report_gen = ReportGenerator()
         report_result = report_gen.run(
             findings=all_findings,
@@ -389,6 +405,8 @@ Examples:
     scan_parser.add_argument('--ports', '-p', default='1-1000', help='Port range (e.g., 1-1000, 80,443)')
     scan_parser.add_argument('--timeout', type=float, default=2, help='Connection timeout')
     scan_parser.add_argument('--report', '-r', help='Generate report to path')
+    scan_parser.add_argument('--enrich', action='store_true',
+                             help='Detect versions, look up CVEs in the NVD (internet) and check TLS')
     
     # Log analysis command
     log_parser = subparsers.add_parser('analyze-logs', help='Analyze log files')

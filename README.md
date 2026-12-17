@@ -15,8 +15,8 @@ A Python toolkit that automates routine security checks: port scanning, log thre
 | Area | Status | Notes |
 |---|---|---|
 | TCP port scan | ✅ | Socket connect scan with a thread pool. No SYN or UDP scanning |
-| Service detection | 🟡 | Port-number lookup only (e.g. 3306 is "MySQL"); no banner or version check yet |
-| Vulnerability mapping | 🟡 | Rule table keyed on service name ("MySQL port open" is CRITICAL). No CVE matching yet |
+| Service detection | ✅ | Port-number lookup plus banner fingerprinting for OpenSSH, Apache, nginx, IIS, vsftpd, ProFTPD, Exim, MySQL and MariaDB versions |
+| Vulnerability scan | ✅ | Exposure rules per service, plus **CVE lookup in the NVD** for detected versions (CVSS-scored, top 10 per service) and **SSL/TLS checks** (expired, expiring, self-signed, hostname mismatch, weak key, weak cipher, old protocol) |
 | Log parsing | ✅ | auth, syslog, Apache and Nginx formats, auto-detected |
 | Log threat detection | ✅ | Regex rules (brute force, SQL injection, XSS, privilege escalation...) plus per-IP failure counts |
 | ML anomaly detection | 🟡 | Isolation Forest + z-score on log features. **CLI only** (`--ml`) |
@@ -25,7 +25,7 @@ A Python toolkit that automates routine security checks: port scanning, log thre
 | Reports | ✅ | HTML, JSON (CLI and web), CSV (web). No PDF yet |
 | Scheduled scans | ✅ | Cron expressions, run by an in-process scheduler |
 | Accounts | ✅ | Register / login with JWT. Each user sees only their own scans, alerts and schedules |
-| Email alerts, SSL/TLS analysis, NVD CVE lookup, PCAP analysis | ⬜ | Code exists in `saf_py/modules/` but is not connected yet |
+| Email alerts, PCAP analysis | ⬜ | Code exists in `saf_py/modules/` but is not connected yet |
 
 Full audit, backlog and known issues: [docs/PROJECT_ANALYSIS.md](docs/PROJECT_ANALYSIS.md).
 
@@ -66,6 +66,7 @@ cp .env.example .env      # then edit it, see "Configuration"
 ```bash
 python main.py demo                                   # scans localhost, analyses data/sample_logs
 python main.py scan --target 127.0.0.1 --ports 1-1000 --report data/reports/scan
+python main.py scan --target 192.168.1.10 --ports 22,80,443 --enrich   # + versions, CVEs, TLS
 python main.py analyze-logs --path data/sample_logs/auth.log --ml --report data/reports/logs
 python main.py network-check
 python main.py full-scan --target 127.0.0.1 --logs data/sample_logs/auth.log --output data/reports/full
@@ -100,7 +101,8 @@ Run **one** API worker. The scheduler lives inside the API process, so several w
 | `ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES` | no | JWT settings (HS256, 30 minutes) |
 | `API_HOST`, `API_PORT`, `DEBUG` | no | Used by `python -m api.main`; `DEBUG` defaults to off |
 | `SCHEDULER_ENABLED` | no | `false` disables scheduled scans (default `true`) |
-| `SMTP_*`, `ALERT_EMAIL_TO`, `NVD_API_KEY` | no | For modules that are not connected yet |
+| `NVD_API_KEY` | no | Free key from nvd.nist.gov; raises the NVD rate limit from 5 to 50 requests per 30 s (lookups are spaced 6 s apart without it) |
+| `SMTP_*`, `ALERT_EMAIL_TO` | no | For email alerts, which are not connected yet |
 
 ### Scan target allowlist (`config.yaml`, `api:` section)
 
@@ -120,6 +122,10 @@ api:
 
 Put your own log files in `data/logs/`. The CLI is not restricted: it runs with your own permissions.
 
+### CVE lookup and TLS checks (`config.yaml`, `scanner:` section)
+
+Vulnerability and full scans read the banner of each open port, work out the product version, and ask the [NVD API](https://nvd.nist.gov/developers/vulnerabilities) for CVEs affecting that version. This needs internet access from the machine running SAF-Py; only the product name and version are sent. Matches are based on the version the service reports, so a Linux distribution may already have backported a fix; each CVE finding says so. Set `cve_lookup: false` to turn this off, `max_cves_per_service` to change how many are listed, and `tls_ports` to choose which ports get certificate and protocol checks.
+
 Other module settings (port ranges, timeouts, thread count, ML contamination) are in the rest of `config.yaml`.
 
 ---
@@ -130,7 +136,7 @@ Other module settings (port ranges, timeouts, thread count, ML contamination) ar
 python -m pytest tests -q
 ```
 
-Covers the scanner, log analyzer, ML engine, alerting, and the API routes (severity handling, ownership checks, target allowlist, report escaping, scheduler). CI runs the tests and the frontend build on every push (`.github/workflows/ci.yml`).
+Covers the scanner, CVE/TLS enrichment (NVD mocked, TLS against a local test server), log analyzer, ML engine, alerting, and the API routes (severity handling, ownership checks, target allowlist, report escaping, scheduler). CI runs the tests and the frontend build on every push (`.github/workflows/ci.yml`).
 
 ---
 

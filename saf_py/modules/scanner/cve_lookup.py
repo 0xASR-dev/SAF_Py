@@ -7,6 +7,8 @@ Integration with NVD (National Vulnerability Database) for CVE lookups.
 
 import os
 import json
+import threading
+import time
 from datetime import datetime
 from typing import Optional, List, Dict, Any
 import requests
@@ -34,16 +36,32 @@ class CVELookup:
     Provides vulnerability information from the National Vulnerability Database.
     """
     
-    def __init__(self, api_key: Optional[str] = None):
+    def __init__(self, api_key: Optional[str] = None, min_interval: Optional[float] = None):
         """
         Initialize CVE lookup.
         
         Args:
             api_key: NVD API key (optional, increases rate limits)
+            min_interval: Seconds between NVD requests. Defaults to the NVD public
+                limits: 5 requests / 30 s without a key, 50 / 30 s with one.
         """
         self.api_key = api_key or os.getenv('NVD_API_KEY')
         self.base_url = NVD_API_BASE
-        self._cache: Dict[str, Dict] = {}
+        self._cache: Dict[str, Any] = {}
+        self.min_interval = min_interval if min_interval is not None else (0.6 if self.api_key else 6.0)
+        # ponytail: one process-wide throttle; a shared limiter is needed if several API workers run
+        self._lock = threading.Lock()
+        self._last_request = 0.0
+    
+    def _get(self, params: Dict[str, Any], timeout: int = 15):
+        """GET the NVD API, spacing requests to stay under its rate limit."""
+        with self._lock:
+            wait = self.min_interval - (time.monotonic() - self._last_request)
+            if wait > 0:
+                time.sleep(wait)
+            self._last_request = time.monotonic()
+        headers = {'apiKey': self.api_key} if self.api_key else {}
+        return requests.get(self.base_url, params=params, headers=headers, timeout=timeout)
     
     def search_cve(self, cve_id: str) -> Optional[Dict[str, Any]]:
         """
@@ -129,44 +147,57 @@ class CVELookup:
     
     def search_by_cpe(
         self,
-        cpe_name: str,
-        limit: int = 20
-    ) -> List[Dict[str, Any]]:
+        cpe_match: str,
+        limit: int = 2000
+    ) -> Optional[List[Dict[str, Any]]]:
         """
-        Search CVEs by CPE (Common Platform Enumeration).
+        Find CVEs affecting a product version.
+        
+        Uses NVD's virtualMatchString, so a partial CPE such as
+        "cpe:2.3:a:openbsd:openssh:8.9" also matches CVEs declared with
+        version ranges. Rejected CVEs are excluded, and so are CVEs whose only
+        match for this product is an unbounded "all versions" entry (old NVD
+        records that otherwise flood every version with 1999-era CVEs).
         
         Args:
-            cpe_name: CPE name (e.g., "cpe:2.3:a:apache:log4j:*:*:*:*:*:*:*:*")
+            cpe_match: CPE match string (vendor, product and version)
             limit: Maximum results
             
         Returns:
-            List of matching CVE entries
+            List of CVE entries ([] if none), or None if the NVD was unavailable
         """
+        if cpe_match in self._cache:
+            return self._cache[cpe_match]
         try:
-            headers = {}
-            if self.api_key:
-                headers['apiKey'] = self.api_key
-            
-            response = requests.get(
-                self.base_url,
-                params={
-                    'cpeName': cpe_name,
-                    'resultsPerPage': limit
-                },
-                headers=headers,
-                timeout=15
-            )
-            
-            if response.status_code == 200:
-                data = response.json()
-                vulnerabilities = data.get('vulnerabilities', [])
-                return [self._parse_cve(v) for v in vulnerabilities]
-            
-            return []
-            
+            response = self._get({
+                'virtualMatchString': cpe_match,
+                'resultsPerPage': limit,
+                'noRejected': '',
+            })
+            if response.status_code != 200:
+                logger.warning(f"NVD returned HTTP {response.status_code} for {cpe_match}")
+                return None
+            parsed = [self._parse_cve(v) for v in response.json().get('vulnerabilities', [])]
+            results = [c for c in parsed if self._is_version_specific(c, cpe_match)]
+            self._cache[cpe_match] = results
+            return results
         except Exception as e:
-            logger.error(f"CVE CPE search failed for '{cpe_name}': {e}")
-            return []
+            logger.error(f"CVE CPE search failed for '{cpe_match}': {e}")
+            return None
+    
+    @staticmethod
+    def _is_version_specific(cve: Dict[str, Any], cpe_match: str) -> bool:
+        """True if the CVE names a version range or the exact version for this product."""
+        fields = cpe_match.split(':')
+        prefix, version = ':'.join(fields[:5]) + ':', fields[5] if len(fields) > 5 else '*'
+        for m in cve.get('cpe_matches', []):
+            if not m['vulnerable'] or not m['criteria'].startswith(prefix):
+                continue
+            if m['has_range']:
+                return True
+            if m['criteria'].split(':')[5] == version:
+                return True
+        return False
     
     def _parse_cve(self, cve_entry: Dict) -> Dict[str, Any]:
         """
@@ -224,6 +255,16 @@ class CVELookup:
                 if desc.get('value', '').startswith('CWE-'):
                     cwes.append(desc['value'])
         
+        # Affected-product criteria, used to drop unbounded "all versions" matches
+        cpe_matches = [
+            {'criteria': m.get('criteria', ''),
+             'vulnerable': m.get('vulnerable', False),
+             'has_range': any(k.startswith('version') for k in m)}
+            for config in cve.get('configurations', [])
+            for node in config.get('nodes', [])
+            for m in node.get('cpeMatch', [])
+        ]
+        
         return {
             'cve_id': cve_id,
             'description': description,
@@ -232,10 +273,12 @@ class CVELookup:
             'severity': severity,
             'published': published,
             'cwes': cwes,
-            'references': references
+            'references': references,
+            'cpe_matches': cpe_matches
         }
     
-    def get_severity_from_cvss(self, cvss_score: float) -> str:
+    @staticmethod
+    def get_severity_from_cvss(cvss_score: float) -> str:
         """
         Get severity level from CVSS score.
         
@@ -255,45 +298,6 @@ class CVELookup:
             return 'LOW'
         else:
             return 'INFO'
-
-
-# Service to CVE mapping (common vulnerabilities)
-SERVICE_CVE_MAP = {
-    'SSH': [
-        {'cve_id': 'CVE-2018-10933', 'description': 'libssh authentication bypass', 'cvss': 9.1},
-        {'cve_id': 'CVE-2016-20012', 'description': 'OpenSSH username enumeration', 'cvss': 5.3},
-    ],
-    'Apache': [
-        {'cve_id': 'CVE-2021-41773', 'description': 'Apache HTTP Server path traversal', 'cvss': 7.5},
-        {'cve_id': 'CVE-2021-42013', 'description': 'Apache HTTP Server path traversal (incomplete fix)', 'cvss': 9.8},
-    ],
-    'Nginx': [
-        {'cve_id': 'CVE-2021-23017', 'description': 'Nginx DNS resolver off-by-one heap write', 'cvss': 7.7},
-    ],
-    'MySQL': [
-        {'cve_id': 'CVE-2012-2122', 'description': 'MySQL authentication bypass', 'cvss': 5.1},
-    ],
-    'Redis': [
-        {'cve_id': 'CVE-2022-0543', 'description': 'Redis Lua sandbox escape', 'cvss': 10.0},
-    ],
-    'Log4j': [
-        {'cve_id': 'CVE-2021-44228', 'description': 'Log4Shell RCE vulnerability', 'cvss': 10.0},
-        {'cve_id': 'CVE-2021-45046', 'description': 'Log4j incomplete fix', 'cvss': 9.0},
-    ],
-}
-
-
-def lookup_service_cves(service_name: str) -> List[Dict[str, Any]]:
-    """
-    Lookup common CVEs for a service.
-    
-    Args:
-        service_name: Service name (e.g., "SSH", "Apache")
-        
-    Returns:
-        List of known CVEs for the service
-    """
-    return SERVICE_CVE_MAP.get(service_name, [])
 
 
 # Global CVE lookup instance

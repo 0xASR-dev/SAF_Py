@@ -13,6 +13,11 @@ scanner:
   timeout: 30
   scan_type: "SYN"  # SYN, TCP, UDP
   max_threads: 10
+  # Vulnerability scans: banner version -> NVD CVE lookup (needs internet; NVD_API_KEY raises rate limit)
+  cve_lookup: true
+  max_cves_per_service: 10
+  # Ports checked for certificate / TLS protocol issues
+  tls_ports: [443, 465, 636, 853, 993, 995, 8443]
 
 # Log Analyzer Settings
 log_analyzer:
