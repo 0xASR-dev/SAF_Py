@@ -90,9 +90,13 @@
         </tbody>
       </table>
       
-      <div v-if="scans.length === 0" class="text-center py-12 text-slate-400">
-        <p class="text-4xl mb-4">🔍</p>
-        <p>No scans found. Create your first scan to get started!</p>
+      <div v-if="scans.length === 0" class="empty-state">
+        <div>
+          <div class="empty-state-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg>
+          </div>
+          <p>No scans found. Create a scan to begin.</p>
+        </div>
       </div>
       
       <div v-if="loading" class="text-center py-12 text-slate-400">

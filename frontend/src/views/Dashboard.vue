@@ -5,25 +5,25 @@
       <StatCard 
         title="Total Scans" 
         :value="stats.total_scans" 
-        icon="🔍"
+        icon="scans"
         color="blue"
       />
       <StatCard 
         title="Critical Findings" 
         :value="stats.critical_findings" 
-        icon="🔴"
+        icon="critical"
         color="red"
       />
       <StatCard 
         title="Unacknowledged Alerts" 
         :value="stats.unacknowledged_alerts" 
-        icon="🚨"
+        icon="alerts"
         color="orange"
       />
       <StatCard 
         title="Risk Score" 
         :value="stats.average_risk_score?.toFixed(1) + '/10'" 
-        icon="📊"
+        icon="risk"
         :color="getRiskColor(stats.average_risk_score)"
       />
     </div>

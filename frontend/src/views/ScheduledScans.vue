@@ -54,9 +54,13 @@
         </div>
       </div>
       
-      <div v-if="schedules.length === 0" class="glass-card p-12 text-center text-slate-400">
-        <p class="text-4xl mb-4">⏰</p>
-        <p>No scheduled scans. Create one to automate your security checks!</p>
+      <div v-if="schedules.length === 0" class="glass-card empty-state">
+        <div>
+          <div class="empty-state-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></svg>
+          </div>
+          <p>No schedules. Create one to automate security checks.</p>
+        </div>
       </div>
     </div>
 

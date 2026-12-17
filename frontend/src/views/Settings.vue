@@ -1,46 +1,47 @@
 <template>
-  <div class="space-y-6">
-    <div class="glass-card p-6">
-      <h3 class="text-lg font-semibold mb-4">User Settings</h3>
-      
-      <div v-if="user" class="space-y-4">
-        <div>
-          <label class="block text-sm text-slate-400 mb-1">Username</label>
-          <p class="text-white">{{ user.username }}</p>
-        </div>
-        
-        <div>
-          <label class="block text-sm text-slate-400 mb-1">Email</label>
-          <p class="text-white">{{ user.email }}</p>
-        </div>
-        
-        <div>
-          <label class="block text-sm text-slate-400 mb-1">Full Name</label>
-          <p class="text-white">{{ user.full_name || 'Not set' }}</p>
-        </div>
-        
-        <div>
-          <label class="block text-sm text-slate-400 mb-1">Role</label>
-          <span :class="user.is_admin ? 'badge badge-critical' : 'badge badge-info'">
-            {{ user.is_admin ? 'Admin' : 'User' }}
-          </span>
-        </div>
+  <div class="settings-layout">
+    <section class="glass-card settings-profile">
+      <div class="settings-section-heading">
+        <h3>Account</h3>
+        <p>Workspace identity and access level.</p>
       </div>
-    </div>
-    
-    <div class="glass-card p-6">
-      <h3 class="text-lg font-semibold mb-4">API Configuration</h3>
-      <p class="text-slate-400 text-sm mb-4">
-        Configure email alerts and other settings in the <code class="bg-slate-800 px-2 py-1 rounded">.env</code> file.
-      </p>
-      
-      <div class="bg-slate-800 p-4 rounded-lg text-sm font-mono">
-        <p># Email Settings</p>
-        <p class="text-green-400">SMTP_HOST=smtp.gmail.com</p>
-        <p class="text-green-400">SMTP_PORT=587</p>
-        <p class="text-green-400">SMTP_USER=your-email@gmail.com</p>
+      <dl v-if="user" class="settings-list">
+        <div>
+          <dt>Username</dt>
+          <dd>{{ user.username }}</dd>
+        </div>
+        <div>
+          <dt>Email</dt>
+          <dd>{{ user.email }}</dd>
+        </div>
+        <div>
+          <dt>Full name</dt>
+          <dd>{{ user.full_name || 'Not set' }}</dd>
+        </div>
+        <div>
+          <dt>Role</dt>
+          <dd>
+            <span :class="user.is_admin ? 'badge badge-critical' : 'badge badge-info'">
+              {{ user.is_admin ? 'Admin' : 'User' }}
+            </span>
+          </dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="glass-card settings-config">
+      <div class="settings-section-heading">
+        <h3>Environment</h3>
+        <p>Runtime configuration is managed on the server.</p>
       </div>
-    </div>
+      <div class="settings-code">
+        <div><span># Email settings</span></div>
+        <div><b>SMTP_HOST</b>=smtp.gmail.com</div>
+        <div><b>SMTP_PORT</b>=587</div>
+        <div><b>SMTP_USER</b>=your-email@gmail.com</div>
+      </div>
+      <p class="settings-note">Configure these values in <code>.env</code>. Restart the API after changes.</p>
+    </section>
   </div>
 </template>
 
