@@ -5,7 +5,7 @@ Report Routes for SAF-Py API
 Report generation and download endpoints.
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Optional
 from pathlib import Path
 import json
@@ -27,6 +27,31 @@ router = APIRouter()
 
 # Reports directory
 REPORTS_DIR = Path("data/reports")
+REPORT_FORMATS = ('html', 'json', 'csv')
+MEDIA_TYPES = {'html': 'text/html', 'json': 'application/json', 'csv': 'text/csv'}
+
+
+def scan_report_files(scan, fmt: Optional[str] = None) -> List[Path]:
+    """
+    Report files that belong to this scan.
+
+    Files are named scan_<id>_<time>.<ext>. Scan ids can be reused (after a
+    database reset, or when the newest scan is deleted), so files written
+    before this scan existed belong to an earlier scan and are ignored.
+    """
+    created = scan.created_at.replace(tzinfo=timezone.utc).timestamp()  # stored as naive UTC
+    return [
+        path
+        for ext in ([fmt] if fmt else REPORT_FORMATS)
+        for path in REPORTS_DIR.glob(f"scan_{scan.id}_*.{ext}")
+        if path.stat().st_mtime >= created
+    ]
+
+
+def delete_scan_reports(scan) -> None:
+    """Remove every report file of a scan (used when the scan is deleted)."""
+    for path in scan_report_files(scan):
+        path.unlink(missing_ok=True)
 
 
 # ============== Schemas ==============
@@ -174,9 +199,13 @@ async def download_report(
             detail="Access denied"
         )
     
-    # Find the report file
-    pattern = f"scan_{scan_id}_*.{format}"
-    report_files = list(REPORTS_DIR.glob(pattern))
+    if format not in REPORT_FORMATS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported format: {format}"
+        )
+    
+    report_files = scan_report_files(scan, format)
     
     if not report_files:
         raise HTTPException(
@@ -187,16 +216,9 @@ async def download_report(
     # Get the latest one
     latest_report = max(report_files, key=lambda p: p.stat().st_mtime)
     
-    media_type = {
-        'html': 'text/html',
-        'json': 'application/json',
-        'csv': 'text/csv',
-        'pdf': 'application/pdf'
-    }.get(format, 'application/octet-stream')
-    
     return FileResponse(
         path=str(latest_report),
-        media_type=media_type,
+        media_type=MEDIA_TYPES[format],
         filename=latest_report.name
     )
 
@@ -223,15 +245,14 @@ async def list_reports(
         )
     
     # Find all report files for this scan
-    reports = []
-    for ext in ['html', 'json', 'csv', 'pdf']:
-        pattern = f"scan_{scan_id}_*.{ext}"
-        for report_file in REPORTS_DIR.glob(pattern):
-            reports.append({
-                'filename': report_file.name,
-                'format': ext,
-                'size': report_file.stat().st_size,
-                'created_at': datetime.fromtimestamp(report_file.stat().st_mtime).isoformat()
-            })
+    reports = [
+        {
+            'filename': report_file.name,
+            'format': report_file.suffix.lstrip('.'),
+            'size': report_file.stat().st_size,
+            'created_at': datetime.fromtimestamp(report_file.stat().st_mtime).isoformat()
+        }
+        for report_file in scan_report_files(scan)
+    ]
     
     return {"scan_id": scan_id, "reports": reports}

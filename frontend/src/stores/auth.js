@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { authAPI } from '../api'
+import { errorMessage } from '../notify'
 
 export const useAuthStore = defineStore('auth', () => {
     const token = ref(localStorage.getItem('token'))
@@ -16,7 +17,7 @@ export const useAuthStore = defineStore('auth', () => {
             await fetchUser()
             return { success: true }
         } catch (error) {
-            return { success: false, error: error.response?.data?.detail || 'Login failed' }
+            return { success: false, error: errorMessage(error, 'Login failed') }
         }
     }
 
@@ -25,7 +26,7 @@ export const useAuthStore = defineStore('auth', () => {
             await authAPI.register(data)
             return { success: true }
         } catch (error) {
-            return { success: false, error: error.response?.data?.detail || 'Registration failed' }
+            return { success: false, error: errorMessage(error, 'Registration failed') }
         }
     }
 

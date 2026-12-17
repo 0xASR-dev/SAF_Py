@@ -195,3 +195,48 @@ def test_change_password_uses_body(db, alice):
 def test_update_me_uses_body(db, alice):
     user = run(auth.update_me(auth.UserUpdate(full_name='Alice A'), current_user=alice, db=db))
     assert user.full_name == 'Alice A'
+
+
+# ---------- report files belong to one scan ----------
+
+def test_reports_from_an_earlier_scan_with_the_same_id_are_hidden(db, alice, tmp_path, monkeypatch):
+    import os
+    from api.routes import reports
+    monkeypatch.setattr(reports, 'REPORTS_DIR', tmp_path)
+    scan = ScanCRUD.create(db, name='s', scan_type=ScanType.LOG_ANALYSIS,
+                           target=str(AUTH_LOG), user_id=alice.id)
+
+    # left behind by a deleted scan / reset database that also had this id
+    stale = tmp_path / f'scan_{scan.id}_20200101_000000.html'
+    stale.write_text('<p>someone else</p>')
+    old = scan.created_at.timestamp() - 86400 * 365
+    os.utime(stale, (old, old))
+
+    listed = run(reports.list_reports(scan.id, current_user=alice, db=db))['reports']
+    assert listed == []
+    assert status_of(reports.download_report(scan.id, 'html', current_user=alice, db=db)) == 404
+
+    fresh = tmp_path / f'scan_{scan.id}_20990101_000000.html'
+    fresh.write_text('<p>mine</p>')
+    listed = run(reports.list_reports(scan.id, current_user=alice, db=db))['reports']
+    assert [r['filename'] for r in listed] == [fresh.name]
+
+
+@pytest.mark.parametrize('fmt', ['exe', '*', 'html/../x'])
+def test_report_download_rejects_unknown_formats(db, alice, tmp_path, monkeypatch, fmt):
+    from api.routes import reports
+    monkeypatch.setattr(reports, 'REPORTS_DIR', tmp_path)
+    scan = ScanCRUD.create(db, name='s', scan_type=ScanType.LOG_ANALYSIS,
+                           target=str(AUTH_LOG), user_id=alice.id)
+    assert status_of(reports.download_report(scan.id, fmt, current_user=alice, db=db)) == 400
+
+
+def test_deleting_a_scan_deletes_its_reports(db, alice, tmp_path, monkeypatch):
+    from api.routes import reports
+    monkeypatch.setattr(reports, 'REPORTS_DIR', tmp_path)
+    scan = ScanCRUD.create(db, name='s', scan_type=ScanType.LOG_ANALYSIS,
+                           target=str(AUTH_LOG), user_id=alice.id)
+    f = tmp_path / f'scan_{scan.id}_20990101_000000.csv'
+    f.write_text('x')
+    run(scans.delete_scan(scan.id, current_user=alice, db=db))
+    assert not f.exists()

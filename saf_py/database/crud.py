@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import and_, or_, desc
 
 from saf_py.database.models import (
-    User, Scan, Finding, Alert, ScheduledScan, ScanReport,
+    User, Scan, Finding, Alert, ScheduledScan,
     ScanStatus, ScanType, Severity
 )
 

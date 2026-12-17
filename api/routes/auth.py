@@ -6,14 +6,17 @@ JWT-based authentication with login, register, and token refresh.
 """
 
 import os
+import threading
+import time
 from datetime import datetime, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from jose import JWTError, jwt
+import jwt
+from jwt import InvalidTokenError
 from passlib.context import CryptContext
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy.orm import Session
 
 from saf_py.database.connection import get_db
@@ -65,11 +68,25 @@ class TokenData(BaseModel):
     user_id: Optional[int] = None
 
 
+BCRYPT_MAX_BYTES = 72  # bcrypt ignores everything after 72 bytes
+
+
+def check_password_length(value: str) -> str:
+    """Passwords: at least 8 characters, at most 72 bytes (bcrypt's limit)."""
+    if len(value) < 8:
+        raise ValueError('Password must be at least 8 characters')
+    if len(value.encode('utf-8')) > BCRYPT_MAX_BYTES:
+        raise ValueError('Password must be at most 72 bytes (about 72 plain characters)')
+    return value
+
+
 class UserCreate(BaseModel):
     email: EmailStr
-    username: str
+    username: str = Field(min_length=1, max_length=100)
     password: str
     full_name: Optional[str] = None
+
+    _password_length = field_validator('password')(check_password_length)
 
 
 class UserResponse(BaseModel):
@@ -96,7 +113,9 @@ class UserUpdate(BaseModel):
 
 class PasswordChange(BaseModel):
     current_password: str
-    new_password: str = Field(min_length=8)
+    new_password: str
+
+    _password_length = field_validator('new_password')(check_password_length)
 
 
 # ============== Helper Functions ==============
@@ -107,11 +126,58 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 
 def get_password_hash(password: str) -> str:
-    """Hash a password."""
-    # Ensure password is properly encoded (bcrypt requires UTF-8)
-    if isinstance(password, str):
-        password = password.encode('utf-8').decode('utf-8')
-    return pwd_context.hash(password[:72])  # bcrypt has 72 char limit
+    """Hash a password. Longer than 72 bytes is refused: bcrypt would silently ignore the rest."""
+    if len(password.encode('utf-8')) > BCRYPT_MAX_BYTES:
+        raise ValueError('Password longer than 72 bytes')
+    return pwd_context.hash(password)
+
+
+# ============== Login rate limiting ==============
+
+LOGIN_MAX_FAILURES = 5
+LOGIN_WINDOW_SECONDS = 15 * 60
+
+
+class LoginLimiter:
+    """Counts failed logins per (client IP, username) in a sliding window."""
+    # ponytail: per-process memory; with several API workers use a shared store (e.g. Redis)
+
+    def __init__(self):
+        self._failures = {}
+        self._lock = threading.Lock()
+
+    def _recent(self, key, now):
+        recent = [t for t in self._failures.get(key, []) if now - t < LOGIN_WINDOW_SECONDS]
+        if recent:
+            self._failures[key] = recent
+        else:
+            self._failures.pop(key, None)
+        return recent
+
+    def retry_after(self, key) -> int:
+        """Seconds until this key may try again (0 = allowed now)."""
+        with self._lock:
+            now = time.monotonic()
+            recent = self._recent(key, now)
+            if len(recent) < LOGIN_MAX_FAILURES:
+                return 0
+            return int(recent[0] + LOGIN_WINDOW_SECONDS - now) + 1
+
+    def record_failure(self, key) -> None:
+        with self._lock:
+            now = time.monotonic()
+            self._failures[key] = self._recent(key, now) + [now]
+
+    def clear(self, key) -> None:
+        with self._lock:
+            self._failures.pop(key, None)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._failures.clear()
+
+
+login_limiter = LoginLimiter()
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
@@ -163,7 +229,7 @@ async def get_current_user(
             raise credentials_exception
         
         token_data = TokenData(username=username, user_id=user_id)
-    except JWTError:
+    except InvalidTokenError:
         raise credentials_exception
     
     user = UserCRUD.get_by_username(db, username=token_data.username)
@@ -177,16 +243,6 @@ async def get_current_user(
         )
     
     return user
-
-
-async def get_current_admin(current_user: User = Depends(get_current_user)) -> User:
-    """Get current user and verify they are an admin."""
-    if not current_user.is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin access required"
-        )
-    return current_user
 
 
 # ============== Routes ==============
@@ -222,19 +278,31 @@ async def register(user_data: UserCreate, db: Session = Depends(get_db)):
 
 @router.post("/login", response_model=Token)
 async def login(
+    request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db)
 ):
-    """Login and get access token."""
+    """Login and get access token. Locks a client/username pair after repeated failures."""
+    key = (request.client.host if request.client else 'unknown', form_data.username.lower())
+    wait = login_limiter.retry_after(key)
+    if wait:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Too many failed logins. Try again in {wait // 60 + 1} minute(s).",
+            headers={"Retry-After": str(wait)},
+        )
+    
     user = authenticate_user(db, form_data.username, form_data.password)
     
     if not user:
+        login_limiter.record_failure(key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
     
+    login_limiter.clear(key)
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
         data={"sub": user.username, "user_id": user.id},

@@ -130,6 +130,7 @@
 
     <!-- New Scan Modal -->
     <NewScanModal v-if="showNewScanModal" @close="showNewScanModal = false" />
+    <Toasts />
   </div>
 </template>
 
@@ -139,6 +140,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth'
 import { useAlertStore } from './stores/alerts'
 import NewScanModal from './components/NewScanModal.vue'
+import Toasts from './components/Toasts.vue'
 
 const route = useRoute()
 const router = useRouter()

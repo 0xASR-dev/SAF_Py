@@ -19,13 +19,14 @@ A Python toolkit that automates routine security checks: port scanning, log thre
 | Vulnerability scan | ✅ | Exposure rules per service, plus **CVE lookup in the NVD** for detected versions (CVSS-scored, top 10 per service) and **SSL/TLS checks** (expired, expiring, self-signed, hostname mismatch, weak key, weak cipher, old protocol) |
 | Log parsing | ✅ | auth, syslog, Apache and Nginx formats, auto-detected |
 | Log threat detection | ✅ | Regex rules (brute force, SQL injection, XSS, privilege escalation...) plus per-IP failure counts |
-| ML anomaly detection | 🟡 | Isolation Forest + z-score on log features. **CLI only** (`--ml`) |
+| ML anomaly detection | ✅ | Isolation Forest + z-score on per-line log features (message length, failures, status, size, path length, requests per IP). Web: tick *Also run ML anomaly detection* on a log-analysis scan. CLI: `--ml`. Reported as LOW/MEDIUM with the log line quoted: hints to investigate, never alerts |
 | Network monitor | 🟡 | Inspects the machine SAF-Py runs on (connections, listeners on known backdoor ports). No packet capture |
 | Alerts | ✅ | Web: scans with HIGH/CRITICAL findings raise an alert. CLI: console + `data/alerts.log` |
-| Reports | ✅ | HTML, JSON (CLI and web), CSV (web). No PDF yet |
+| Reports | ✅ | HTML, JSON (CLI and web), CSV (web). Reports page lists every completed scan with generate and download buttons. No PDF |
 | Scheduled scans | ✅ | Cron expressions, run by an in-process scheduler |
-| Accounts | ✅ | Register / login with JWT. Each user sees only their own scans, alerts and schedules |
-| Email alerts, PCAP analysis | ⬜ | Code exists in `saf_py/modules/` but is not connected yet |
+| Accounts | ✅ | Register / login with JWT (PyJWT). Passwords 8 characters to 72 bytes. 5 failed logins per IP and username lock that pair for 15 minutes. Each user sees only their own scans, alerts and schedules |
+| Email alerts | ⬜ | Sender exists (`saf_py/modules/alerting/email_sender.py`) but is not connected yet |
+| Packet capture | ⬜ | Not included; the network monitor reads live connections only |
 
 Full audit, backlog and known issues: [docs/PROJECT_ANALYSIS.md](docs/PROJECT_ANALYSIS.md).
 
@@ -186,6 +187,14 @@ config.yaml          module and API settings
 - Database tables are created at startup (`create_all`); there are no migrations. A schema change means resetting the local database.
 - Cancelling a scan keeps it marked cancelled and discards its results, but does not stop a scan that is already running.
 - Login tokens are stored in the browser's `localStorage`; there is no refresh token.
+- Login rate limiting is kept in the API process's memory: it resets on restart and is not shared between several API workers.
+- Scans run inside the API process; one worker is required (see above).
+
+### Not built (future work)
+
+- PDF reports, email alerts (sender code exists, not connected), packet capture.
+- An admin role with a UI; an editable Settings page.
+- A time window for the brute-force rule (`log_analyzer.time_window_minutes` is not applied yet).
 
 ---
 

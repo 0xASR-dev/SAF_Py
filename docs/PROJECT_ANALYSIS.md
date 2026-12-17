@@ -276,7 +276,7 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
 | 18 | B2 Apply status filter in list_scans | 2 | 3 | 1 | 6.0 | Must | – |
 | 19 | B8 Move change-password/profile to JSON body | 3 | 2 | 1 | 6.0 | Must (security) | – |
 | 20 | E3 Clean requirements (remove unused, pin) | 2 | 3 | 1 | 6.0 | Must | 12 |
-| 21 | 🟡 PARTLY DONE 2026-12-17 · S6 `npm audit fix` (non-breaking) + pip-audit | 3 | 2 | 1 | 6.0 | Must (security) | – |
+| 21 | ✅ DONE 2026-12-17 · S6 `npm audit fix` (non-breaking) + pip-audit | 3 | 2 | 1 | 6.0 | Must (security) | – |
 | 40 | ✅ DONE 2026-12-17 · (found in #21) Upgrade Vite 5 to 6.4.6+ (major) to clear the last 2 dev-server advisories | 3 | 2 | 2 | 3.0 | Should (security) | 21 |
 | 41 | ✅ DONE 2026-12-17 · (found in #40) A scan that fails partway keeps the findings it already saved (each finding commits on its own); roll back or delete them on failure | 2 | 2 | 1 | 4.0 | Should | – |
 | 42 | ✅ DONE 2026-12-17 · (found in #40) Register/Login inputs have visible labels that are not linked to the inputs (`<label for>`), so screen readers announce them unnamed; sidebar shows app navigation while logged out | 2 | 2 | 1 | 4.0 | Should (a11y) | – |
@@ -284,18 +284,18 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
 | 23 | ✅ DONE 2026-12-17 · A6 Real cancel (check status between steps, don't overwrite CANCELLED) | 3 | 3 | 2 | 4.5 | Should | 10 |
 | 24 | D1 CVE + SSL enrichment for vulnerability_scan (standout) | 4 | 3 | 3 | 4.0 | Should | 4, 10 |
 | 25 | ✅ DONE 2026-12-17 · D4 Dockerfile + compose | 3 | 3 | 2 | 4.5 | Should | 8, 20 |
-| 26 | D2 ML anomaly option in API/UI | 4 | 3 | 3 | 4.0 | Should | 4 |
-| 27 | S5 Login rate limit | 3 | 2 | 2 | 3.0 | Should (security) | – |
-| 28 | UI error toasts instead of console.error | 2 | 3 | 2 | 3.0 | Should | – |
-| 29 | A8 Real Reports page (list + download per scan) | 2 | 3 | 2 | 3.0 | Should | – |
-| 30 | ML features: drop `line_number`, add per-IP rate / time features | 3 | 2 | 2 | 3.0 | Should | 26 |
-| 31 | A3 Delete or connect remaining dead code (pcap, validator, admin, ScanReport) | 2 | 2 | 2 | 2.0 | Should | 24 |
+| 26 | ✅ DONE 2026-12-17 · D2 ML anomaly option in API/UI | 4 | 3 | 3 | 4.0 | Should | 4 |
+| 27 | ✅ DONE 2026-12-17 · S5 Login rate limit | 3 | 2 | 2 | 3.0 | Should (security) | – |
+| 28 | ✅ DONE 2026-12-17 · UI error toasts instead of console.error | 2 | 3 | 2 | 3.0 | Should | – |
+| 29 | ✅ DONE 2026-12-17 · A8 Real Reports page (list + download per scan) | 2 | 3 | 2 | 3.0 | Should | – |
+| 30 | ✅ DONE 2026-12-17 · ML features: drop `line_number`, add per-IP rate / time features | 3 | 2 | 2 | 3.0 | Should | 26 |
+| 31 | ✅ DONE 2026-12-17 · A3 Delete or connect remaining dead code (pcap, validator, admin, ScanReport) | 2 | 2 | 2 | 2.0 | Should | 24 |
 | 32 | A5/D7 PDF export | 2 | 2 | 2 | 2.0 | Should | – |
 | 33 | Dashboard/alert-stats query efficiency (GROUP BY) | 2 | 1 | 1 | 2.0 | Should | 1 |
 | 34 | Brute-force time window per `config.yaml` | 2 | 2 | 2 | 2.0 | Should | – |
 | 35 | Remove committed artifacts (fullreport.*, data/reports samples) | 1 | 2 | 1 | 2.0 | Should | 2 |
 | 36 | Settings page editable | 1 | 1 | 2 | 0.5 | Could | – |
-| 37 | (found in #3) Passwords over 72 bytes: `get_password_hash` truncates but `verify_password` does not, so such passwords may fail to log in (`auth.py` get_password_hash). Add `max_length=72` or truncate in both | 2 | 2 | 1 | 4.0 | Should (security) | – |
+| 37 | ✅ DONE 2026-12-17 · (found in #3) Passwords over 72 bytes: `get_password_hash` truncates but `verify_password` does not, so such passwords may fail to log in (`auth.py` get_password_hash). Add `max_length=72` or truncate in both | 2 | 2 | 1 | 4.0 | Should (security) | – |
 | 38 | ✅ DONE 2026-12-17 (by user, verified ≥ 32 chars) · Local `.env` `SECRET_KEY` was shorter than 32 characters | 3 | 2 | 1 | 6.0 | Must (security, user action) | – |
 | 39 | (found in #3) Document the scan target allowlist (`config.yaml` `api:`) in the README | 2 | 4 | 1 | 8.0 | Must | #6 README |
 | W1 | Alembic migrations / PostgreSQL | – | – | – | – | Won't (now) | SQLite is fine for a demo |
@@ -426,3 +426,14 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
   - `.dockerignore` did not exclude `.env`, `data/alerts.log` or `data/reports/`; the last two were copied into the image. Now excluded.
   - README: Docker needs `.env` with `SECRET_KEY`; `127.0.0.1` inside the container is the container itself.
 - Verified: 130 tests pass; `docker compose config` valid and fails clearly without `SECRET_KEY`; API image rebuilt under a separate project name, contains no `.env`, reports or alert log, starts with health 200 and returns 401 without a token. The user's running `saf_py` stack was not touched.
+
+### 12. Finishing pass (backlog #21, #26-#31, #37) — DONE 2026-12-17
+- **Passwords (#37):** the backlog entry was wrong: long passwords did log in (passlib truncates at 72 bytes on both hash and check). The real problem was that bcrypt ignores everything after 72 bytes, so two passwords differing only there were the same. Registration and password change now require 8 characters to 72 bytes; `get_password_hash` refuses longer input instead of slicing characters.
+- **Login rate limit (#27):** 5 failed logins per (client IP, username) within 15 minutes returns 429 with `Retry-After`; success clears the count. In-process memory (single worker, resets on restart).
+- **ML in the web app (#26, #30):** log-analysis scans take `config.ml`; New Scan form has a checkbox. Features: message length, failure flag, status, size, path length, requests per IP (line number removed). One finding per log line quoting the line, methods listed, severity capped at MEDIUM so anomalies never raise alerts.
+- **UI (#28, #29):** every API failure shows a dismissable message (`notify.js`, `Toasts.vue`), with FastAPI 422 lists turned into readable text; polling failures stay silent. Alerts acknowledge/delete failures are shown. Reports page lists completed scans with New HTML/JSON/CSV and download buttons; ScanDetails shares the download helper.
+- **Found and fixed while testing the Reports page:** report files were matched by `scan_<id>_*` only, so a scan whose id was reused (database reset, or deleting the newest scan) listed and served another scan's old reports, possibly another user's. Files older than the scan are now ignored, deleting a scan deletes its reports, and the download format must be html, json or csv (it was passed into a file pattern).
+- **Cleanup (#31):** removed `pcap_analyzer.py`, `config/validator.py`, `core/exceptions.py` (never imported), `get_current_admin` and the `ScanReport` model (never used), and the unused `pyshark`, `pydantic-settings` and `pyOpenSSL` dependencies.
+- **Dependencies (#21):** `pip-audit` found 3 advisories in `python-jose` and its `ecdsa` dependency with no fixed version. Switched to PyJWT; `pip-audit` now reports no known vulnerabilities and `npm audit` 0.
+- **Verified:** 155 tests pass; frontend builds; in the browser: ML scan of `access.log` shows rule hits plus LOW anomalies quoting lines 1, 2 and 30; Reports page generates and downloads; invalid cron shows the error message. API Docker image rebuilt with PyJWT: register 201, login, `/me` 200.
+- **Not built (documented in README as future work):** PDF reports (#32), email alerts, packet capture, admin UI, editable Settings (#36), brute-force time window (#34), dashboard query tuning (#33).

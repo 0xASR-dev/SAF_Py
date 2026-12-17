@@ -15,12 +15,6 @@ from saf_py.core.base_module import BaseModule
 from saf_py.core.logger import get_logger
 
 try:
-    from OpenSSL import SSL, crypto
-    OPENSSL_AVAILABLE = True
-except ImportError:
-    OPENSSL_AVAILABLE = False
-
-try:
     from cryptography import x509
     from cryptography.hazmat.backends import default_backend
     CRYPTOGRAPHY_AVAILABLE = True

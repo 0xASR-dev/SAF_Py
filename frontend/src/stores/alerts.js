@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { alertsAPI } from '../api'
+import { notifyError, errorMessage } from '../notify'
 
 export const useAlertStore = defineStore('alerts', () => {
     const alerts = ref([])
@@ -24,7 +25,7 @@ export const useAlertStore = defineStore('alerts', () => {
             const response = await alertsAPI.list(params)
             alerts.value = response.data
         } catch (error) {
-            console.error('Failed to fetch alerts:', error)
+            notifyError(error, 'Could not load alerts')
         } finally {
             loading.value = false
         }
@@ -35,7 +36,7 @@ export const useAlertStore = defineStore('alerts', () => {
             const response = await alertsAPI.getStats()
             stats.value = response.data
         } catch (error) {
-            console.error('Failed to fetch alert stats:', error)
+            notifyError(error, 'Could not load alert statistics')
         }
     }
 
@@ -49,7 +50,7 @@ export const useAlertStore = defineStore('alerts', () => {
             await fetchStats()
             return { success: true }
         } catch (error) {
-            return { success: false, error: error.response?.data?.detail || 'Failed to acknowledge' }
+            return { success: false, error: errorMessage(error, 'Failed to acknowledge') }
         }
     }
 
@@ -60,7 +61,7 @@ export const useAlertStore = defineStore('alerts', () => {
             await fetchStats()
             return { success: true }
         } catch (error) {
-            return { success: false, error: error.response?.data?.detail || 'Failed to delete' }
+            return { success: false, error: errorMessage(error, 'Failed to delete') }
         }
     }
 

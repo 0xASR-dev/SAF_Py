@@ -224,23 +224,3 @@ class ScheduledScan(Base):
     
     def __repr__(self):
         return f"<ScheduledScan(id={self.id}, name='{self.name}', cron='{self.cron_expression}')>"
-
-
-class ScanReport(Base):
-    """Generated report model."""
-    __tablename__ = "scan_reports"
-    
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(255), nullable=False)
-    format = Column(String(20), nullable=False)  # json, html, pdf, csv
-    file_path = Column(String(500))
-    file_size = Column(Integer)
-    
-    # Timestamps
-    created_at = Column(DateTime, default=datetime.utcnow)
-    
-    # Foreign keys
-    scan_id = Column(Integer, ForeignKey("scans.id"), nullable=False)
-    
-    def __repr__(self):
-        return f"<ScanReport(id={self.id}, name='{self.name}', format='{self.format}')>"

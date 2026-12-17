@@ -19,6 +19,7 @@ from saf_py.database.connection import get_db
 from saf_py.database.crud import ScanCRUD, FindingCRUD, AlertCRUD
 from saf_py.database.models import User, Scan, Finding, Alert, ScanType, ScanStatus, Severity
 from api.routes.auth import get_current_user
+from api.routes.reports import delete_scan_reports
 from saf_py.config.settings import Settings
 from saf_py.core.logger import get_logger
 from saf_py.utils.helpers import check_log_path, check_scan_host, risk_score
@@ -274,7 +275,13 @@ def run_log_analysis(log_path: str, config: dict, cancel_check=None) -> list:
         return []
     
     threat_results = detector.run(parse_results)
-    return threat_results.get('findings', [])
+    findings = threat_results.get('findings', [])
+    
+    # Optional ML anomaly detection on the same parsed lines
+    if config.get('ml') and not (cancel_check and cancel_check()):
+        ml_results = AnomalyDetector().run(parse_results['dataframe'])
+        findings.extend(ml_results.get('findings', []))
+    return findings
 
 
 def run_network_monitor(config: dict, cancel_check=None) -> list:
@@ -516,6 +523,7 @@ async def delete_scan(
             detail="Access denied"
         )
     
+    delete_scan_reports(scan)
     ScanCRUD.delete(db, scan_id)
     return None
 

@@ -120,6 +120,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { dashboardAPI } from '../api'
+import { notifyError } from '../notify'
 import StatCard from '../components/StatCard.vue'
 import SeverityBar from '../components/SeverityBar.vue'
 
@@ -155,7 +156,7 @@ const fetchData = async () => {
     trends.value = trendsRes.data
     recentScans.value = scansRes.data
   } catch (error) {
-    console.error('Failed to fetch dashboard data:', error)
+    notifyError(error, 'Could not load the dashboard')
   } finally {
     loading.value = false
   }

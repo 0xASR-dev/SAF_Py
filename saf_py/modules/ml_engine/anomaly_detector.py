@@ -99,6 +99,9 @@ class AnomalyDetector(BaseModule):
         stat_results = self._statistical_detection(features, df)
         findings.extend(stat_results['findings'])
         
+        # One finding per record, with the original log line as evidence
+        findings = self._merge_by_row(findings, df)
+        
         # Add findings to results
         for finding in findings:
             self.add_result(finding)
@@ -156,37 +159,72 @@ class AnomalyDetector(BaseModule):
     
     def _extract_numeric_features(self, df: pd.DataFrame) -> List[str]:
         """
-        Extract numeric features from non-numeric data.
+        Build numeric features from parsed log columns.
+        
+        The line number is deliberately not used: where a line sits in the
+        file says nothing about whether it is suspicious.
         
         Args:
-            df: Input DataFrame
+            df: Input DataFrame (modified in place with the new columns)
             
         Returns:
             List of created numeric column names
         """
         created_cols = []
         
-        # Extract message length if available
-        if 'message' in df.columns or 'raw' in df.columns:
-            msg_col = 'message' if 'message' in df.columns else 'raw'
-            df['msg_length'] = df[msg_col].fillna('').apply(len)
-            created_cols.append('msg_length')
+        text_col = 'message' if 'message' in df.columns else ('raw' if 'raw' in df.columns else None)
+        if text_col:
+            text = df[text_col].fillna('').astype(str)
+            df['msg_length'] = text.str.len()
+            df['is_failure'] = text.str.contains(r'fail|invalid|denied|error', case=False).astype(int)
+            created_cols += ['msg_length', 'is_failure']
         
-        # Extract line number if available
-        if 'line_number' in df.columns:
-            created_cols.append('line_number')
-        
-        # HTTP status code
         if 'status' in df.columns:
             df['status_num'] = pd.to_numeric(df['status'], errors='coerce').fillna(0)
             created_cols.append('status_num')
         
-        # Response size
         if 'size' in df.columns:
             df['size_num'] = pd.to_numeric(df['size'], errors='coerce').fillna(0)
             created_cols.append('size_num')
         
+        if 'path' in df.columns:
+            df['path_length'] = df['path'].fillna('').astype(str).str.len()
+            created_cols.append('path_length')
+        
+        if 'ip' in df.columns:
+            # How busy this client is compared with the others
+            df['ip_request_count'] = df.groupby('ip')['ip'].transform('count').fillna(0)
+            created_cols.append('ip_request_count')
+        
         return created_cols
+    
+    def _merge_by_row(self, findings: List[Dict[str, Any]], df: pd.DataFrame) -> List[Dict[str, Any]]:
+        """Combine findings for the same record into one, quoting the log line when available."""
+        by_row: Dict[int, List[Dict[str, Any]]] = {}
+        for f in findings:
+            by_row.setdefault(f['metadata']['index'], []).append(f)
+        
+        rank = {'LOW': 0, 'MEDIUM': 1, 'HIGH': 2, 'CRITICAL': 3}
+        names = {'isolation_forest': 'Isolation Forest', 'z_score': 'z-score outlier check'}
+        merged = []
+        for idx, group in sorted(by_row.items()):
+            row = df.iloc[idx] if idx < len(df) else None
+            raw = row['raw'] if row is not None and 'raw' in df.columns else None
+            line = int(row['line_number']) if row is not None and 'line_number' in df.columns else idx + 1
+            methods = sorted({g['metadata']['method'] for g in group})
+            label = f'log line {line}' if raw is not None else f'record {line}'
+            merged.append(Finding(
+                title=f'Anomalous {label}',
+                description=(f"Flagged by {' and '.join(names.get(m, m) for m in methods)}. "
+                             "ML output is a hint to investigate, not proof of an attack."),
+                severity=max((g['severity'] for g in group), key=lambda s: rank.get(s, 0)),
+                category='ml_anomaly',
+                evidence=str(raw) if raw is not None else '; '.join(g['evidence'] for g in group),
+                recommendation='Review this entry and the activity around it.',
+                metadata={'line_number': line, 'index': int(idx), 'methods': methods,
+                          'details': [g['evidence'] for g in group]}
+            ).to_dict())
+        return merged
     
     def _isolation_forest_detection(
         self,
@@ -295,7 +333,7 @@ class AnomalyDetector(BaseModule):
                     finding = Finding(
                         title='Statistical Outlier Detected',
                         description=f'Value {value:.2f} is {z_score:.1f} standard deviations from mean',
-                        severity='MEDIUM' if z_score < 4 else 'HIGH',
+                        severity='LOW' if z_score < 4 else 'MEDIUM',
                         category='statistical_anomaly',
                         evidence=f'Z-score: {z_score:.2f}, Value: {value:.2f}, Mean: {mean:.2f}',
                         metadata={
@@ -340,14 +378,9 @@ class AnomalyDetector(BaseModule):
         Returns:
             Severity string
         """
-        if confidence >= 0.9:
-            return 'CRITICAL'
-        elif confidence >= 0.7:
-            return 'HIGH'
-        elif confidence >= 0.5:
-            return 'MEDIUM'
-        else:
-            return 'LOW'
+        # Capped at MEDIUM: anomalies are statistical hints, not confirmed threats,
+        # and Isolation Forest flags a fixed share of records on every run
+        return 'MEDIUM' if confidence >= 0.7 else 'LOW'
     
     def predict(self, new_data: Union[pd.DataFrame, np.ndarray]) -> np.ndarray:
         """

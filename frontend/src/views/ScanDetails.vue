@@ -111,7 +111,8 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
-import { scansAPI, reportsAPI } from '../api'
+import { scansAPI, generateAndDownloadReport } from '../api'
+import { notifyError } from '../notify'
 
 const route = useRoute()
 const scan = ref(null)
@@ -132,12 +133,12 @@ const isActive = () => scan.value && ['pending', 'running'].includes(scan.value.
 const poll = () => {
   clearTimeout(pollTimer)
   pollTimer = setTimeout(async () => {
-    if (isActive()) await fetchScan()
+    if (isActive()) await fetchScan({ silent: true })
     poll()
   }, POLL_MS)
 }
 
-const fetchScan = async () => {
+const fetchScan = async ({ silent = false } = {}) => {
   try {
     const scanId = route.params.id
     const [scanRes, findingsRes] = await Promise.all([
@@ -147,28 +148,15 @@ const fetchScan = async () => {
     scan.value = scanRes.data
     findings.value = findingsRes.data
   } catch (error) {
-    console.error('Failed to fetch scan:', error)
+    if (!silent) notifyError(error, 'Could not load the scan')
   }
 }
 
 const generateReport = async (format) => {
   try {
-    await reportsAPI.generate({
-      scan_id: scan.value.id,
-      format: format
-    })
-    
-    // Download the report
-    const response = await reportsAPI.download(scan.value.id, format)
-    const blob = new Blob([response.data])
-    const url = window.URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `scan_${scan.value.id}.${format}`
-    a.click()
-    window.URL.revokeObjectURL(url)
+    await generateAndDownloadReport(scan.value.id, format)
   } catch (error) {
-    console.error('Failed to generate report:', error)
+    notifyError(error, 'Could not generate the report')
   }
 }
 

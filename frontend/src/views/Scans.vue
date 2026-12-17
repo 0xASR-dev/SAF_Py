@@ -105,6 +105,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { scansAPI } from '../api'
+import { notifyError } from '../notify'
 
 const scans = ref([])
 const loading = ref(false)
@@ -122,7 +123,7 @@ const fetchScans = async ({ silent = false } = {}) => {
     const response = await scansAPI.list(params)
     scans.value = response.data
   } catch (error) {
-    console.error('Failed to fetch scans:', error)
+    if (!silent) notifyError(error, 'Could not load scans')
   } finally {
     loading.value = false
   }
@@ -146,7 +147,7 @@ const cancelScan = async (id) => {
     await scansAPI.cancel(id)
     await fetchScans()
   } catch (error) {
-    console.error('Failed to cancel scan:', error)
+    notifyError(error, 'Could not cancel the scan')
   }
 }
 
@@ -157,7 +158,7 @@ const deleteScan = async (id) => {
     await scansAPI.delete(id)
     scans.value = scans.value.filter(s => s.id !== id)
   } catch (error) {
-    console.error('Failed to delete scan:', error)
+    notifyError(error, 'Could not delete the scan')
   }
 }
 

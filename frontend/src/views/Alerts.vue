@@ -88,6 +88,7 @@
 </template>
 
 <script setup>
+import { notify } from '../notify'
 import { ref, onMounted, watch } from 'vue'
 import { useAlertStore } from '../stores/alerts'
 
@@ -111,13 +112,15 @@ const fetchAlerts = async () => {
 }
 
 const acknowledgeAlert = async (id) => {
-  await alertStore.acknowledgeAlert(id)
+  const result = await alertStore.acknowledgeAlert(id)
+  if (!result.success) notify(result.error)
   await fetchAlerts()
 }
 
 const deleteAlert = async (id) => {
   if (!confirm('Delete this alert?')) return
-  await alertStore.deleteAlert(id)
+  const result = await alertStore.deleteAlert(id)
+  if (!result.success) notify(result.error)
   await fetchAlerts()
 }
 

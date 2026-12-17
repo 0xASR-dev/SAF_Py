@@ -48,6 +48,14 @@
           >
         </div>
         
+        <div v-if="form.scan_type === 'log_analysis'" class="flex items-start gap-2">
+          <input id="scan-ml" v-model="form.config.ml" type="checkbox" class="mt-1">
+          <label for="scan-ml" class="text-sm text-slate-300">
+            Also run ML anomaly detection
+            <span class="block text-xs text-slate-500">Flags unusual lines for review (low/medium severity, never alerts)</span>
+          </label>
+        </div>
+        
         <div v-if="error" class="text-red-400 text-sm">
           {{ error }}
         </div>
@@ -69,6 +77,7 @@
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { scansAPI } from '../api'
+import { errorMessage } from '../notify'
 
 const emit = defineEmits(['close'])
 const router = useRouter()
@@ -78,7 +87,8 @@ const form = ref({
   scan_type: 'port_scan',
   target: '',
   config: {
-    ports: ''
+    ports: '',
+    ml: false
   }
 })
 const loading = ref(false)
@@ -115,14 +125,17 @@ const createScan = async () => {
       name: form.value.name,
       scan_type: form.value.scan_type,
       target: form.value.target,
-      config: form.value.config.ports ? { ports: form.value.config.ports } : {}
+      config: {
+        ...(form.value.config.ports && { ports: form.value.config.ports }),
+        ...(form.value.scan_type === 'log_analysis' && form.value.config.ml && { ml: true })
+      }
     }
     
     const response = await scansAPI.create(scanData)
     emit('close')
     router.push(`/scans/${response.data.id}`)
   } catch (err) {
-    error.value = err.response?.data?.detail || 'Failed to create scan'
+    error.value = errorMessage(err, 'Failed to create scan')
   } finally {
     loading.value = false
   }

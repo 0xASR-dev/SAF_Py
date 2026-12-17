@@ -96,4 +96,20 @@ export const dashboardAPI = {
     getScanTrends: (days = 7) => api.get('/dashboard/scan-trends', { params: { days } })
 }
 
+// Generate a report on the server, then save it in the browser
+export async function generateAndDownloadReport(scanId, format) {
+    await reportsAPI.generate({ scan_id: scanId, format })
+    await downloadReport(scanId, format)
+}
+
+export async function downloadReport(scanId, format) {
+    const response = await reportsAPI.download(scanId, format)
+    const url = window.URL.createObjectURL(new Blob([response.data]))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `scan_${scanId}.${format}`
+    a.click()
+    window.URL.revokeObjectURL(url)
+}
+
 export default api

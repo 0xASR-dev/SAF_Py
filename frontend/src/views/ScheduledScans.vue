@@ -104,6 +104,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { scheduledAPI } from '../api'
+import { notifyError } from '../notify'
 
 const schedules = ref([])
 const showCreateModal = ref(false)
@@ -119,7 +120,7 @@ const fetchSchedules = async () => {
     const response = await scheduledAPI.list()
     schedules.value = response.data
   } catch (error) {
-    console.error('Failed to fetch schedules:', error)
+    notifyError(error, 'Could not load scheduled scans')
   }
 }
 
@@ -130,8 +131,7 @@ const createSchedule = async () => {
     newSchedule.value = { name: '', target: '', scan_type: 'port_scan', cron_expression: '0 0 * * *' }
     await fetchSchedules()
   } catch (error) {
-    console.error('Failed to create schedule:', error)
-    alert(error.response?.data?.detail || 'Failed to create schedule')
+    notifyError(error, 'Could not create the schedule')
   }
 }
 
@@ -140,7 +140,7 @@ const toggleSchedule = async (id) => {
     await scheduledAPI.toggle(id)
     await fetchSchedules()
   } catch (error) {
-    console.error('Failed to toggle schedule:', error)
+    notifyError(error, 'Could not change the schedule')
   }
 }
 
@@ -151,7 +151,7 @@ const deleteSchedule = async (id) => {
     await scheduledAPI.delete(id)
     schedules.value = schedules.value.filter(s => s.id !== id)
   } catch (error) {
-    console.error('Failed to delete schedule:', error)
+    notifyError(error, 'Could not delete the schedule')
   }
 }
 
