@@ -51,7 +51,7 @@ Scans started from the web app run in a background worker thread. Findings, aler
 
 ## Setup
 
-Requires Python 3.11 and (for the dashboard) Node.js 20.
+Requires Python 3.11 and (for the dashboard) Node.js 22 (or 20.19+).
 
 ```bash
 python -m venv .venv

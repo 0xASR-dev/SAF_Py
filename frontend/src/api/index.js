@@ -62,9 +62,9 @@ export const scansAPI = {
 
 // Alerts API
 export const alertsAPI = {
-    list: (params = {}) => api.get('/alerts', { params }),
+    list: (params = {}) => api.get('/alerts/', { params }),
     get: (id) => api.get(`/alerts/${id}`),
-    create: (data) => api.post('/alerts', data),
+    create: (data) => api.post('/alerts/', data),
     acknowledge: (id) => api.post(`/alerts/${id}/acknowledge`),
     delete: (id) => api.delete(`/alerts/${id}`),
     getStats: () => api.get('/alerts/stats'),
@@ -80,9 +80,9 @@ export const reportsAPI = {
 
 // Scheduled Scans API
 export const scheduledAPI = {
-    list: (params = {}) => api.get('/scheduled', { params }),
+    list: (params = {}) => api.get('/scheduled/', { params }),
     get: (id) => api.get(`/scheduled/${id}`),
-    create: (data) => api.post('/scheduled', data),
+    create: (data) => api.post('/scheduled/', data),
     update: (id, data) => api.put(`/scheduled/${id}`, data),
     toggle: (id) => api.post(`/scheduled/${id}/toggle`),
     delete: (id) => api.delete(`/scheduled/${id}`)

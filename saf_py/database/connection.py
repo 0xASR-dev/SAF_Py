@@ -27,23 +27,27 @@ def get_database_url() -> str:
     )
 
 
+def make_engine(url: str):
+    """
+    Create the SQLAlchemy engine for a database URL.
+
+    File-based SQLite gets a normal pool (one connection per session) and a
+    busy timeout, because scans write from a worker thread while requests
+    read. Only in-memory SQLite shares a single connection (StaticPool),
+    since that is the only way all sessions see the same in-memory data.
+    """
+    if url.startswith('sqlite'):
+        in_memory = url in ('sqlite://', 'sqlite:///:memory:') or 'mode=memory' in url
+        if in_memory:
+            return create_engine(url, connect_args={"check_same_thread": False},
+                                 poolclass=StaticPool)
+        return create_engine(url, connect_args={"check_same_thread": False, "timeout": 30})
+    return create_engine(url, pool_pre_ping=True, pool_size=10, max_overflow=20)
+
+
 # Create engine
 DATABASE_URL = get_database_url()
-
-# Handle SQLite for testing
-if DATABASE_URL.startswith('sqlite'):
-    engine = create_engine(
-        DATABASE_URL,
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool
-    )
-else:
-    engine = create_engine(
-        DATABASE_URL,
-        pool_pre_ping=True,
-        pool_size=10,
-        max_overflow=20
-    )
+engine = make_engine(DATABASE_URL)
 
 # Create session factory
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

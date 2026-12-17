@@ -277,7 +277,9 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
 | 19 | B8 Move change-password/profile to JSON body | 3 | 2 | 1 | 6.0 | Must (security) | – |
 | 20 | E3 Clean requirements (remove unused, pin) | 2 | 3 | 1 | 6.0 | Must | 12 |
 | 21 | 🟡 PARTLY DONE 2026-12-17 · S6 `npm audit fix` (non-breaking) + pip-audit | 3 | 2 | 1 | 6.0 | Must (security) | – |
-| 40 | (found in #21) Upgrade Vite 5 to 6.4.6+ (major) to clear the last 2 dev-server advisories | 3 | 2 | 2 | 3.0 | Should (security) | 21 |
+| 40 | ✅ DONE 2026-12-17 · (found in #21) Upgrade Vite 5 to 6.4.6+ (major) to clear the last 2 dev-server advisories | 3 | 2 | 2 | 3.0 | Should (security) | 21 |
+| 41 | (found in #40) A scan that fails partway keeps the findings it already saved (each finding commits on its own); roll back or delete them on failure | 2 | 2 | 1 | 4.0 | Should | – |
+| 42 | (found in #40) Register/Login inputs have visible labels that are not linked to the inputs (`<label for>`), so screen readers announce them unnamed; sidebar shows app navigation while logged out | 2 | 2 | 1 | 4.0 | Should (a11y) | – |
 | 22 | API test suite (FastAPI TestClient; needs `httpx` dev dependency) | 4 | 4 | 3 | 5.3 | Must | 1, 7 |
 | 23 | A6 Real cancel (check status between steps, don't overwrite CANCELLED) | 3 | 3 | 2 | 4.5 | Should | 10 |
 | 24 | D1 CVE + SSL enrichment for vulnerability_scan (standout) | 4 | 3 | 3 | 4.0 | Should | 4, 10 |
@@ -399,3 +401,11 @@ Score = (Impact × Urgency) ÷ Effort. Tiers: Must ≥ 5 or any security/data-lo
 - Done: `npm audit fix` without `--force`; only `frontend/package-lock.json` changed. 15 advisories (1 critical, 10 high, 4 moderate) down to 2. Now: vue 3.5.47, axios 1.22.0, follow-redirects 1.16.3, postcss 8.5.35, rollup 4.71.1.
 - Left: `vite` 5.4.21 (critical) and its bundled `esbuild` 0.21.5 (moderate). All of them affect the **development server** (`npm run dev`): path traversal, cross-origin requests, and remote code execution when the dev server is exposed on the network. They do not affect the built files in `dist/`. Fixing needs a major Vite upgrade (npm suggests 8.x; the listed ranges end at 6.4.6), which may need `@vitejs/plugin-vue` and config changes. Until then, do not run `npm run dev -- --host`.
 - Verified: `npm run build` passes after the fix. `pip-audit` for Python dependencies not run yet.
+
+### 9. Vite upgrade (backlog #40) — DONE 2026-12-17
+- Done: `vite` 5.4.21 → 8.4.4 and `@vitejs/plugin-vue` 5.2.4 → 6.1.1 (`npm audit`: 0 vulnerabilities). `vite.config.js` uses `import.meta.url` instead of `__dirname` (Vite 8 warning). CI frontend job moved to Node 22 (Vite 8 needs Node 20.19+ or 22.12+; Node 20 is end-of-life).
+- Verified in a real browser (built-in browser, API + Vite dev server on a scratch database): register, log in, dashboard, rejected public-IP scan shows the allowlist message, log-analysis scan completes and the page updates without refresh, alert appears, scheduled scan created.
+- Bugs found by that UI run and fixed:
+  - **Scans failed when the UI polled during a scan** ("cannot commit - no transaction is active"). `connection.py` used one shared SQLite connection (`StaticPool`) for every session; since scans moved to a worker thread (#4), the scan's writes and the 3-second polling collided. File-based SQLite now gets a normal connection pool with a 30 s busy timeout; only in-memory SQLite keeps `StaticPool`. Regression test `tests/test_db_concurrency.py` (the old setup errors under the same load).
+  - **Alerts page list, Scheduled Scans list and schedule creation returned 404** in the UI since before this audit. The API serves them at `/api/alerts/` and `/api/scheduled/` with `redirect_slashes=False`; the frontend called them without the trailing slash. Fixed in `frontend/src/api/index.js`. My earlier API tests and smoke scripts used the slash, so they missed it.
+- New backlog: #41 partial findings kept on failed scans, #42 unlinked form labels.
