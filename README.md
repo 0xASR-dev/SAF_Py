@@ -3,8 +3,11 @@
 ![Python](https://img.shields.io/badge/Python-3.11-blue)
 ![FastAPI](https://img.shields.io/badge/API-FastAPI-009688)
 ![Vue](https://img.shields.io/badge/UI-Vue%203-42b883)
+[![Website](https://img.shields.io/badge/site-live-1a4be0)](https://0xasr-dev.github.io/SAF_Py/)
 
 A Python toolkit that automates routine security checks: port scanning, log threat detection, ML anomaly detection, alerting and report generation. You can use it from a **command line** or from a **web dashboard** (FastAPI backend + Vue 3 frontend). Both use the same engine modules.
+
+**Website:** https://0xasr-dev.github.io/SAF_Py/ (the landing page only; the dashboard runs on your own machine).
 
 > **Legal:** only scan systems you own or have written permission to test. Port scanning can trigger alarms on monitored networks.
 
