@@ -35,7 +35,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npx vite build --base "/${{ github.event.repository.name }}/"
+      # Full URL as base, so og:image and twitter:image come out absolute.
+      - run: npx vite build --base "https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${{ github.event.repository.name }}/"
         env:
           VITE_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
       # Serve the landing page at the site root instead of the dashboard shell.
