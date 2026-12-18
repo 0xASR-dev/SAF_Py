@@ -9,6 +9,8 @@ A Python toolkit that automates routine security checks: port scanning, log thre
 
 **Website:** https://0xasr-dev.github.io/SAF_Py/ (the landing page only; the dashboard runs on your own machine).
 
+[![SAF-Py landing page: self-hosted network security scanner, with a port scan and its findings](docs/images/landing.jpg)](https://0xasr-dev.github.io/SAF_Py/)
+
 > **Legal:** only scan systems you own or have written permission to test. Port scanning can trigger alarms on monitored networks.
 
 ---
