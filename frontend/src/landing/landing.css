@@ -1,0 +1,100 @@
+/* Page CSS for the landing page: one --p-h per card group, and what sits inside a visual
+   (the SAF-Py window and the small UI pieces drawn from the dashboard). Everything else comes
+   from the kit in /kit (system.css, cards.css, layout.css). */
+
+#scans .panel { --p-h: 300px; }
+@media (max-width: 639px) { #scans .panel { --p-h: 112px; } }
+
+/* facts under a split's lead: plain lines in ink */
+.lp-facts { margin: 0; padding: var(--s-2) 0 0; list-style: none; display: grid; gap: var(--s-3); }
+.lp-facts li { color: var(--ink); }
+
+/* severity chips, the dashboard's own vocabulary */
+.lp-sev { display: inline-flex; align-items: center; justify-content: center; min-width: 52px; height: 20px; padding: 0 7px;
+  border-radius: 4px; font: 500 11px/1 var(--font-text); color: #44505e; background: #eef1f4; white-space: nowrap; }
+.lp-sev--crit { color: #8f1d2a; background: #fbe4e7; }
+.lp-sev--high { color: #8a4a0c; background: #fbebd9; }
+.lp-sev--med  { color: #6b5a07; background: #f7efc8; }
+.lp-sev--low  { color: #1f5f37; background: #e1f1e6; }
+
+/* the hero window: SAF-Py's scan list beside the open scan's findings, in the dashboard's dark look */
+.lp-win { background: #11161d; color: #e7ebf2; border-radius: 12px; overflow: hidden; font: 400 13px/1.4 var(--font-text);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / .06), 0 30px 70px -30px rgb(0 0 0 / .55); }
+.lp-win__bar { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; border-bottom: 1px solid #1d2430; color: #a4adba; }
+.lp-win__bar b { color: #e7ebf2; font-weight: 500; }
+.lp-win__dots { display: flex; gap: 6px; } .lp-win__dots i { width: 10px; height: 10px; border-radius: 50%; background: #303846; }
+.lp-sp { flex: 1; }
+.lp-chip { height: 22px; padding: 0 8px; display: inline-flex; align-items: center; border-radius: 99px; font-size: 12px; }
+.lp-chip--done { color: #78bd8b; background: #19281f; }
+.lp-win__body { display: grid; grid-template-columns: 260px 1fr; min-height: 360px; }
+.lp-list { border-right: 1px solid #1d2430; padding: 10px; display: grid; align-content: start; gap: 2px; }
+.lp-list__q { padding: 4px 8px 8px; color: #7d8797; font-size: 12px; }
+.lp-list__row { display: grid; grid-template-columns: 1fr auto; padding: 8px; border-radius: 6px; }
+.lp-list__row b { font-weight: 500; }
+.lp-list__row span { grid-column: 1; color: #7d8797; font-size: 12px; }
+.lp-list__row em { grid-row: 1 / 3; grid-column: 2; align-self: center; font-style: normal; color: #a4adba; font-variant-numeric: tabular-nums; }
+.lp-list__row.is-on { background: #192238; }
+.lp-findings { padding: 14px 18px; display: grid; align-content: start; gap: 8px; }
+.lp-findings__head { display: flex; align-items: center; color: #7d8797; font-size: 12px; margin-bottom: 2px; }
+.lp-findings__head b { color: #dfac68; font-weight: 500; margin-left: 4px; }
+.lp-find { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 10px 12px;
+  background: #0f141b; border: 1px solid #1d2430; border-radius: 8px; }
+.lp-find b { font-weight: 500; }
+.lp-find__port { color: #7d8797; font-variant-numeric: tabular-nums; }
+.lp-win .lp-sev { color: #aab2bf; background: #252b35; }
+.lp-win .lp-sev--high { color: #dfac68; background: #302319; }
+.lp-win .lp-sev--med { color: #dacb72; background: #302d1d; }
+@media (max-width: 639px) {
+  .lp-win__body { grid-template-columns: 1fr; }
+  .lp-list, .lp-win__bar > span:nth-child(2) { display: none; }
+}
+
+/* small UI pieces on card panels (light, the kit's fragment surface) */
+.lp-table, .lp-ports, .lp-files, .lp-mini { font: 400 13px/1.4 var(--font-text); color: var(--u-ink, #111); }
+.lp-table { width: 520px; padding: 6px 0; }
+.lp-table__head, .lp-table__row { display: grid; grid-template-columns: 48px 80px 72px 1fr; align-items: center; gap: 12px; padding: 0 18px; }
+.lp-table__head { height: 34px; color: var(--u-muted, #6b6b6b); font-size: 12px; border-bottom: 1px solid var(--u-line, #ececec); }
+.lp-table__row { height: 44px; border-bottom: 1px solid var(--u-line, #ececec); font-variant-numeric: tabular-nums; }
+.lp-table__row > span:nth-child(4) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lp-cve { font-family: var(--font-mono); font-size: 12px; }
+.lp-table__row.is-on { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+
+.lp-ports { padding: 6px 0; }
+.lp-ports__head { padding: 6px 16px 10px; color: var(--u-muted, #6b6b6b); font-size: 12px; border-bottom: 1px solid var(--u-line, #ececec); }
+.lp-ports__row { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; height: 40px; padding: 0 16px; border-bottom: 1px solid var(--u-line, #ececec); }
+.lp-ports__row b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.lp-ports__row.is-on { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+
+.lp-files { padding: 6px 0; }
+.lp-files__head { padding: 6px 16px 10px; color: var(--u-muted, #6b6b6b); font-size: 12px; border-bottom: 1px solid var(--u-line, #ececec); }
+.lp-file { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 10px; height: 48px; padding: 0 16px; border-bottom: 1px solid var(--u-line, #ececec); }
+.lp-file b { font-weight: 500; font-family: var(--font-mono); font-size: 12px; }
+.lp-file > span:last-child { color: var(--u-muted, #6b6b6b); font-size: 12px; font-variant-numeric: tabular-nums; }
+.lp-file__ext { display: grid; place-items: center; height: 26px; border-radius: 4px; font-size: 11px; font-weight: 500; color: #fff; }
+.lp-file__ext[data-ext="html"] { background: #e34c26; }
+.lp-file__ext[data-ext="json"] { background: #3a3f46; }
+.lp-file__ext[data-ext="csv"]  { background: #1d7344; }
+
+.lp-mini { width: 260px; display: grid; gap: 6px; padding: 14px 16px; justify-items: start; }
+.lp-mini b { font-weight: 500; }
+.lp-mini__meta { color: var(--u-muted, #6b6b6b); font-size: 12px; }
+
+/* the lead under the h1 is text people read: ink, not the muted grey layout.css gives it */
+.hero--centred .hero__lead { color: var(--ink); }
+/* the kit's pause button sits on the dark window: a ring that shows there */
+.lp-win button:is(.ui-pause, .loop-pause):focus-visible { outline-color: #ffffff; }
+@media (max-width: 639px) {
+  .lp-table { width: 100%; }
+  .lp-table__head, .lp-table__row { grid-template-columns: 64px 1fr; padding: 0 14px; }
+  .lp-table__head > :is(:nth-child(1), :nth-child(3)), .lp-table__row > :is(:nth-child(1), :nth-child(3)) { display: none; }
+  .lp-table .lp-sev { min-width: 36px; }
+}
+
+/* the loop's pause disc sits in the findings head, above the frame's fade, so it is seen and focusable */
+.lp-findings { position: relative; }
+.lp-findings > button:is(.ui-pause, .loop-pause) { top: 6px; bottom: auto; right: 12px; }
+.lp-findings__head { padding-right: 44px; }
+
+/* the FAQ holds one screen at every width: roomier rows on a desktop, no lead on a phone */
+@media (min-width: 1024px) { #faq .faq > .faq__item { padding-block: 40px; } #faq .faq > .faq__item:first-child { padding-top: 0; } }
+@media (max-width: 639px) { #faq .t-lead { display: none; } }

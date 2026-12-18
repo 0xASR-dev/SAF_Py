@@ -66,7 +66,14 @@ router.beforeEach((to, from, next) => {
     const authStore = useAuthStore()
 
     if (to.meta.requiresAuth && !authStore.isAuthenticated) {
+        // Signed-out visitors to the root see the landing page (a separate Vite page)
+        if (to.path === '/') {
+            window.location.replace('/welcome/')
+            return next(false)
+        }
         next('/login')
+    } else if (authStore.isAuthenticated && ['/login', '/register'].includes(to.path)) {
+        next('/')
     } else {
         next()
     }

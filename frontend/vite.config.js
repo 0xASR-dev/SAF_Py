@@ -9,6 +9,15 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url))
     }
   },
+  build: {
+    rollupOptions: {
+      // Two pages from one Vue project: the dashboard SPA and the landing page at /welcome/
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        welcome: fileURLToPath(new URL('./welcome/index.html', import.meta.url))
+      }
+    }
+  },
   server: {
     port: 5173,
     proxy: {

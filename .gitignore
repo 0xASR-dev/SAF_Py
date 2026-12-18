@@ -30,3 +30,12 @@ fullreport.*
 Thumbs.db
 .vscode/
 .idea/
+
+# design tool state (checker history, headless browser profile)
+frontend/.taste-skill/
+
+# AI / editor tool config (local to each machine)
+.claude/
+.gemini/
+.impeccable/
+frontend/.impeccable/
