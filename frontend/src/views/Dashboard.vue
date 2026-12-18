@@ -1,119 +1,117 @@
 <template>
-  <div class="space-y-6">
+  <div class="space-y-5">
     <!-- Stats Grid -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-      <StatCard 
-        title="Total Scans" 
-        :value="stats.total_scans" 
-        icon="scans"
-        color="blue"
-      />
-      <StatCard 
-        title="Critical Findings" 
-        :value="stats.critical_findings" 
-        icon="critical"
-        color="red"
-      />
-      <StatCard 
-        title="Unacknowledged Alerts" 
-        :value="stats.unacknowledged_alerts" 
-        icon="alerts"
-        color="orange"
-      />
-      <StatCard 
-        title="Risk Score" 
-        :value="stats.average_risk_score?.toFixed(1) + '/10'" 
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <StatCard title="Total scans" :value="stats.total_scans" icon="scans" color="blue" />
+      <StatCard title="Critical findings" :value="stats.critical_findings" icon="critical" color="red" />
+      <StatCard title="Unacknowledged alerts" :value="stats.unacknowledged_alerts" icon="alerts" color="orange" />
+      <StatCard
+        title="Average risk score"
+        :value="stats.average_risk_score != null ? stats.average_risk_score.toFixed(1) + ' / 10' : null"
         icon="risk"
         :color="getRiskColor(stats.average_risk_score)"
       />
     </div>
 
     <!-- Charts Row -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <!-- Severity Distribution -->
-      <div class="glass-card p-6">
-        <h3 class="text-lg font-semibold mb-4">Severity Distribution</h3>
-        <div class="space-y-3">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <section class="glass-card p-5">
+        <div class="card-header">
+          <h3 class="card-title">Severity distribution</h3>
+        </div>
+        <div class="space-y-3.5">
           <SeverityBar label="Critical" :count="severity.critical" color="red" :max="maxSeverity" />
           <SeverityBar label="High" :count="severity.high" color="orange" :max="maxSeverity" />
           <SeverityBar label="Medium" :count="severity.medium" color="yellow" :max="maxSeverity" />
           <SeverityBar label="Low" :count="severity.low" color="green" :max="maxSeverity" />
           <SeverityBar label="Info" :count="severity.info" color="blue" :max="maxSeverity" />
         </div>
-      </div>
+      </section>
 
-      <!-- Scan Trends -->
-      <div class="glass-card p-6">
-        <h3 class="text-lg font-semibold mb-4">Scan Activity (Last 7 Days)</h3>
+      <section class="glass-card p-5">
+        <div class="card-header">
+          <h3 class="card-title">Scan activity</h3>
+          <span class="card-subtitle !mt-0">Last 7 days</span>
+        </div>
         <div class="flex items-end gap-2 h-40">
-          <div 
-            v-for="trend in trends" 
+          <div
+            v-for="trend in trends"
             :key="trend.date"
-            class="flex-1 flex flex-col items-center"
+            class="flex-1 h-full flex flex-col items-center justify-end"
+            :title="`${trend.count} scans`"
           >
-            <div 
-              class="w-full bg-primary-600 rounded-t"
-              :style="{ height: getBarHeight(trend.count) + 'px' }"
+            <span class="num text-xs text-slate-400 mb-1">{{ trend.count }}</span>
+            <div
+              class="w-full max-w-10 rounded-t bg-primary-600 trend-bar"
+              :style="{ height: Math.max(getBarHeight(trend.count), 2) + 'px' }"
             ></div>
-            <span class="text-xs text-slate-400 mt-2">{{ formatDate(trend.date) }}</span>
+            <span class="text-xs text-slate-500 mt-2">{{ formatDate(trend.date) }}</span>
           </div>
         </div>
-      </div>
+      </section>
     </div>
 
     <!-- Recent Scans -->
-    <div class="glass-card p-6">
-      <div class="flex items-center justify-between mb-4">
-        <h3 class="text-lg font-semibold">Recent Scans</h3>
-        <router-link to="/scans" class="text-primary-400 hover:text-primary-300 text-sm">
-          View All →
+    <section class="glass-card p-5">
+      <div class="card-header">
+        <h3 class="card-title">Recent scans</h3>
+        <router-link to="/scans" class="btn-text">
+          View all
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
         </router-link>
       </div>
-      
+
       <div class="overflow-x-auto">
-        <table class="w-full">
+        <table class="data-table data-table-flush">
           <thead>
-            <tr class="text-left text-slate-400 text-sm border-b border-slate-700">
-              <th class="pb-3 font-medium">Name</th>
-              <th class="pb-3 font-medium">Type</th>
-              <th class="pb-3 font-medium">Target</th>
-              <th class="pb-3 font-medium">Status</th>
-              <th class="pb-3 font-medium">Findings</th>
-              <th class="pb-3 font-medium">Risk</th>
-              <th class="pb-3 font-medium">Date</th>
+            <tr>
+              <th>Name</th>
+              <th>Type</th>
+              <th>Target</th>
+              <th>Status</th>
+              <th>Findings</th>
+              <th>Risk</th>
+              <th>Date</th>
             </tr>
           </thead>
           <tbody>
-            <tr 
-              v-for="scan in recentScans" 
+            <tr
+              v-for="scan in recentScans"
               :key="scan.id"
-              class="border-b border-slate-800 hover:bg-slate-800/50 cursor-pointer"
+              class="row-link"
               @click="$router.push(`/scans/${scan.id}`)"
             >
-              <td class="py-3 font-medium">{{ scan.name }}</td>
-              <td class="py-3">
-                <span class="badge badge-info">{{ scan.scan_type }}</span>
+              <td class="font-medium whitespace-nowrap">
+                <router-link :to="`/scans/${scan.id}`" @click.stop>{{ scan.name }}</router-link>
               </td>
-              <td class="py-3 text-slate-400">{{ scan.target }}</td>
-              <td class="py-3">
-                <span :class="['badge', `badge-${scan.status}`]">{{ scan.status }}</span>
-              </td>
-              <td class="py-3">{{ scan.total_findings }}</td>
-              <td class="py-3">
-                <span :class="['font-bold', getRiskTextColor(scan.risk_score)]">
+              <td><span class="badge badge-info">{{ scan.scan_type.replace(/_/g, ' ') }}</span></td>
+              <td class="text-slate-400 max-w-[16rem] truncate" :title="scan.target">{{ scan.target }}</td>
+              <td><span :class="['badge', `badge-${scan.status}`]">{{ scan.status }}</span></td>
+              <td class="num">{{ scan.total_findings }}</td>
+              <td>
+                <span :class="['num font-semibold', getRiskTextColor(scan.risk_score)]">
                   {{ scan.risk_score?.toFixed(1) }}
                 </span>
               </td>
-              <td class="py-3 text-slate-400 text-sm">{{ formatDateTime(scan.created_at) }}</td>
+              <td class="text-slate-400 whitespace-nowrap">{{ formatDateTime(scan.created_at) }}</td>
             </tr>
           </tbody>
         </table>
-        
-        <div v-if="recentScans.length === 0" class="text-center py-8 text-slate-400">
-          No scans yet. Start your first scan!
+
+        <div v-if="loading && recentScans.length === 0" class="space-y-2 pt-3">
+          <div v-for="i in 3" :key="i" class="skeleton h-9"></div>
+        </div>
+        <div v-else-if="recentScans.length === 0" class="empty-state">
+          <div>
+            <div class="empty-state-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg>
+            </div>
+            <p class="empty-state-title">No scans yet</p>
+            <p>Use <b class="text-slate-300">New scan</b> in the top bar to run your first one.</p>
+          </div>
         </div>
       </div>
-    </div>
+    </section>
   </div>
 </template>
 

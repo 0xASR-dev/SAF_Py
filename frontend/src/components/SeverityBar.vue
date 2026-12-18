@@ -1,14 +1,14 @@
 <template>
   <div class="flex items-center gap-3">
     <span class="text-sm text-slate-400 w-16">{{ label }}</span>
-    <div class="flex-1 bg-slate-800 rounded-full h-4 overflow-hidden">
-      <div 
-        class="h-full rounded-full transition-all duration-500"
+    <div class="flex-1 bg-slate-800 rounded-full h-2 overflow-hidden" role="presentation">
+      <div
+        class="h-full rounded-full severity-fill"
         :class="colorClass"
         :style="{ width: percentage + '%' }"
       ></div>
     </div>
-    <span class="text-sm font-medium w-8 text-right">{{ count }}</span>
+    <span class="num text-sm font-medium w-8 text-right">{{ count ?? 0 }}</span>
   </div>
 </template>
 
@@ -23,7 +23,7 @@ const props = defineProps({
 })
 
 const percentage = computed(() => {
-  return Math.min(100, (props.count / props.max) * 100)
+  return Math.min(100, ((props.count || 0) / props.max) * 100)
 })
 
 const colorClass = computed(() => {

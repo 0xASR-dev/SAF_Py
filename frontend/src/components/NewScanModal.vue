@@ -1,71 +1,69 @@
 <template>
-  <div class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-    <div class="glass-card p-6 w-full max-w-lg">
-      <h3 class="text-xl font-semibold mb-6">New Security Scan</h3>
-      
+  <div class="modal-backdrop" @click.self="$emit('close')">
+    <div class="modal-panel max-w-lg" role="dialog" aria-modal="true" aria-labelledby="new-scan-title">
+      <h3 id="new-scan-title" class="modal-title">New security scan</h3>
+      <p class="modal-subtitle">Runs immediately. You'll be taken to the results.</p>
+
       <form @submit.prevent="createScan" class="space-y-4">
         <div>
-          <label for="scan-name" class="block text-sm text-slate-400 mb-1">Scan Name</label>
-          <input 
-            id="scan-name" v-model="form.name" 
-            type="text" 
-            class="input-field w-full" 
-            placeholder="Daily Security Scan"
+          <label for="scan-name" class="field-label">Scan name</label>
+          <input
+            id="scan-name" v-model="form.name"
+            type="text"
+            class="input-field w-full"
+            placeholder="Daily security scan"
             required
+            ref="firstField"
           >
         </div>
-        
+
         <div>
-          <label for="scan-type" class="block text-sm text-slate-400 mb-1">Scan Type</label>
+          <label for="scan-type" class="field-label">Scan type</label>
           <select id="scan-type" v-model="form.scan_type" class="input-field w-full">
-            <option value="port_scan">Port Scan</option>
-            <option value="vulnerability_scan">Vulnerability Scan</option>
-            <option value="log_analysis">Log Analysis</option>
-            <option value="network_monitor">Network Monitor</option>
-            <option value="full_scan">Full Security Scan</option>
+            <option value="port_scan">Port scan</option>
+            <option value="vulnerability_scan">Vulnerability scan</option>
+            <option value="log_analysis">Log analysis</option>
+            <option value="network_monitor">Network monitor</option>
+            <option value="full_scan">Full security scan</option>
           </select>
         </div>
-        
+
         <div>
-          <label for="scan-target" class="block text-sm text-slate-400 mb-1">Target</label>
-          <input 
-            id="scan-target" v-model="form.target" 
-            type="text" 
-            class="input-field w-full" 
+          <label for="scan-target" class="field-label">Target</label>
+          <input
+            id="scan-target" v-model="form.target"
+            type="text"
+            class="input-field w-full"
             :placeholder="getPlaceholder()"
             required
           >
-          <p class="text-xs text-slate-500 mt-1">{{ getHelpText() }}</p>
+          <p class="field-hint">{{ getHelpText() }}</p>
         </div>
-        
+
         <div v-if="showPortsField">
-          <label for="scan-ports" class="block text-sm text-slate-400 mb-1">Ports (optional)</label>
-          <input 
-            id="scan-ports" v-model="form.config.ports" 
-            type="text" 
-            class="input-field w-full" 
+          <label for="scan-ports" class="field-label">Ports <span class="text-slate-500 font-normal">(optional)</span></label>
+          <input
+            id="scan-ports" v-model="form.config.ports"
+            type="text"
+            class="input-field w-full"
             placeholder="1-1000 or 80,443,8080"
           >
         </div>
-        
-        <div v-if="form.scan_type === 'log_analysis'" class="flex items-start gap-2">
-          <input id="scan-ml" v-model="form.config.ml" type="checkbox" class="mt-1">
+
+        <div v-if="form.scan_type === 'log_analysis'" class="flex items-start gap-2.5">
+          <input id="scan-ml" v-model="form.config.ml" type="checkbox" class="mt-0.5">
           <label for="scan-ml" class="text-sm text-slate-300">
             Also run ML anomaly detection
-            <span class="block text-xs text-slate-500">Flags unusual lines for review (low/medium severity, never alerts)</span>
+            <span class="block text-xs text-slate-500 mt-0.5">Flags unusual lines for review (low/medium severity, never alerts)</span>
           </label>
         </div>
-        
-        <div v-if="error" class="text-red-400 text-sm">
-          {{ error }}
-        </div>
-        
-        <div class="flex gap-3 pt-4">
-          <button type="submit" class="btn-primary flex-1" :disabled="loading">
-            {{ loading ? 'Starting...' : 'Start Scan' }}
-          </button>
-          <button type="button" @click="$emit('close')" class="btn-secondary flex-1">
-            Cancel
+
+        <div v-if="error" class="form-error" role="alert">{{ error }}</div>
+
+        <div class="modal-actions">
+          <button type="button" @click="$emit('close')" class="btn-secondary">Cancel</button>
+          <button type="submit" class="btn-primary" :disabled="loading">
+            {{ loading ? 'Starting…' : 'Start scan' }}
           </button>
         </div>
       </form>
@@ -74,12 +72,16 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
+import { onKeyStroke } from '@vueuse/core'
 import { useRouter } from 'vue-router'
 import { scansAPI } from '../api'
 import { errorMessage } from '../notify'
 
 const emit = defineEmits(['close'])
+const firstField = ref(null)
+onMounted(() => firstField.value?.focus())
+onKeyStroke('Escape', () => emit('close'))
 const router = useRouter()
 
 const form = ref({

@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen app-shell" :class="{ 'auth-shell': !authStore.isAuthenticated }">
+  <div class="min-h-screen app-shell" :class="{ 'auth-shell': isAuthRoute }">
     <!-- Sidebar -->
     <aside class="app-sidebar" :class="{ 'sidebar-open': sidebarOpen }">
       <!-- Logo -->
@@ -14,7 +14,7 @@
           <h1>SAF-Py</h1>
           <p>Security operations</p>
         </div>
-        <button class="sidebar-close" type="button" aria-label="Close navigation" @click="sidebarOpen = false">×</button>
+        <button class="sidebar-close" type="button" aria-label="Close navigation" @click="sidebarOpen = false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
 
       <!-- Navigation (signed-in users only) -->
@@ -24,7 +24,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>
           <span>Dashboard</span>
         </router-link>
-        <router-link to="/scans" class="nav-link" active-class="nav-active">
+        <router-link to="/scans" class="nav-link" active-class="nav-active" :class="{ 'nav-active': route.path.startsWith('/scans/') }">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg>
           <span>Scans</span>
         </router-link>
@@ -72,13 +72,10 @@
           <button class="menu-button" type="button" aria-label="Open navigation" @click="sidebarOpen = true">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
           </button>
-          <div>
-            <p>SAF-Py</p>
-            <h2>{{ currentPageTitle }}</h2>
-          </div>
+          <h2>{{ currentPageTitle }}</h2>
         </div>
         <button v-if="authStore.isAuthenticated" class="btn-primary new-scan-button" type="button" @click="showNewScanModal = true">
-          <span aria-hidden="true">+</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           New scan
         </button>
       </header>
@@ -96,7 +93,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth'
 import { useAlertStore } from './stores/alerts'
@@ -113,6 +110,7 @@ const showNewScanModal = ref(false)
 
 const user = computed(() => authStore.user)
 const unacknowledgedAlerts = computed(() => alertStore.unacknowledgedCount)
+const isAuthRoute = computed(() => ['/login', '/register'].includes(route.path))
 
 const currentPageTitle = computed(() => {
   const titles = {
@@ -124,8 +122,12 @@ const currentPageTitle = computed(() => {
     '/settings': 'Settings',
     '/login': 'Login'
   }
+  if (route.path.startsWith('/scans/')) return 'Scan details'
   return titles[route.path] || 'SAF-Py'
 })
+
+// Close the mobile drawer after navigating
+watch(() => route.fullPath, () => { sidebarOpen.value = false })
 
 const logout = () => {
   authStore.logout()

@@ -1,37 +1,39 @@
 <template>
-  <div class="space-y-6">
+  <div class="space-y-5">
     <!-- Stats -->
-    <div class="grid grid-cols-4 gap-4">
-      <div class="glass-card p-4 text-center">
-        <p class="text-2xl font-bold text-red-400">{{ stats.critical }}</p>
-        <p class="text-sm text-slate-400">Critical</p>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="glass-card metric">
+        <p class="metric-value text-red-400">{{ stats.critical ?? 0 }}</p>
+        <p class="metric-label">Critical</p>
       </div>
-      <div class="glass-card p-4 text-center">
-        <p class="text-2xl font-bold text-orange-400">{{ stats.high }}</p>
-        <p class="text-sm text-slate-400">High</p>
+      <div class="glass-card metric">
+        <p class="metric-value text-orange-400">{{ stats.high ?? 0 }}</p>
+        <p class="metric-label">High</p>
       </div>
-      <div class="glass-card p-4 text-center">
-        <p class="text-2xl font-bold text-yellow-400">{{ stats.unacknowledged }}</p>
-        <p class="text-sm text-slate-400">Unacknowledged</p>
+      <div class="glass-card metric">
+        <p class="metric-value text-yellow-400">{{ stats.unacknowledged ?? 0 }}</p>
+        <p class="metric-label">Unacknowledged</p>
       </div>
-      <div class="glass-card p-4 text-center">
-        <p class="text-2xl font-bold">{{ stats.total }}</p>
-        <p class="text-sm text-slate-400">Total</p>
+      <div class="glass-card metric">
+        <p class="metric-value">{{ stats.total ?? 0 }}</p>
+        <p class="metric-label">Total</p>
       </div>
     </div>
 
     <!-- Filters -->
-    <div class="flex items-center gap-4">
-      <select v-model="severityFilter" class="input-field">
-        <option value="">All Severities</option>
+    <div class="toolbar">
+      <label for="alert-severity-filter" class="sr-only">Filter by severity</label>
+      <select id="alert-severity-filter" v-model="severityFilter" class="input-field">
+        <option value="">All severities</option>
         <option value="critical">Critical</option>
         <option value="high">High</option>
         <option value="medium">Medium</option>
         <option value="low">Low</option>
       </select>
-      
-      <select v-model="acknowledgedFilter" class="input-field">
-        <option value="">All Status</option>
+
+      <label for="alert-ack-filter" class="sr-only">Filter by status</label>
+      <select id="alert-ack-filter" v-model="acknowledgedFilter" class="input-field">
+        <option value="">All statuses</option>
         <option value="false">Unacknowledged</option>
         <option value="true">Acknowledged</option>
       </select>
@@ -39,49 +41,51 @@
 
     <!-- Alerts List -->
     <div class="space-y-3">
-      <div 
-        v-for="alert in alerts" 
+      <article
+        v-for="alert in alerts"
         :key="alert.id"
-        class="glass-card p-4 border-l-4"
-        :class="[getBorderClass(alert.severity), { 'opacity-60': alert.acknowledged }]"
+        class="item-card"
+        :class="[`item-card-${alert.severity}`, { 'item-card-muted': alert.acknowledged }]"
       >
-        <div class="flex items-start justify-between">
-          <div class="flex-1">
-            <div class="flex items-center gap-2 mb-2">
+        <div class="flex flex-col sm:flex-row sm:items-start gap-4">
+          <div class="flex-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-2 mb-1.5">
               <span :class="['badge', `badge-${alert.severity}`]">{{ alert.severity }}</span>
-              <h4 class="font-semibold">{{ alert.title }}</h4>
-              <span v-if="alert.acknowledged" class="text-green-400 text-sm">✓ Acknowledged</span>
+              <h4 class="font-semibold text-[15px]">{{ alert.title }}</h4>
+              <span v-if="alert.acknowledged" class="inline-flex items-center gap-1 text-green-400 text-xs font-medium">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+                Acknowledged
+              </span>
             </div>
-            
-            <p class="text-slate-400 text-sm mb-2">{{ alert.message }}</p>
-            
-            <div class="flex gap-4 text-xs text-slate-500">
-              <span>Source: {{ alert.source || 'N/A' }}</span>
+
+            <p class="text-slate-400 text-sm mb-2.5 leading-relaxed">{{ alert.message }}</p>
+
+            <div class="item-meta">
+              <span>Source <b>{{ alert.source || 'N/A' }}</b></span>
               <span>{{ formatDate(alert.created_at) }}</span>
             </div>
           </div>
-          
-          <div class="flex gap-2 ml-4">
-            <button 
+
+          <div class="flex gap-2 shrink-0">
+            <button
               v-if="!alert.acknowledged"
               @click="acknowledgeAlert(alert.id)"
-              class="btn-primary text-sm"
-            >
-              Acknowledge
-            </button>
-            <button 
-              @click="deleteAlert(alert.id)"
-              class="btn-danger text-sm"
-            >
-              Delete
-            </button>
+              class="btn-secondary"
+              type="button"
+            >Acknowledge</button>
+            <button @click="deleteAlert(alert.id)" class="btn-danger" type="button">Delete</button>
           </div>
         </div>
-      </div>
-      
-      <div v-if="alerts.length === 0" class="glass-card p-12 text-center text-slate-400">
-        <p class="text-4xl mb-4">✅</p>
-        <p>No alerts to display.</p>
+      </article>
+
+      <div v-if="alerts.length === 0" class="glass-card empty-state">
+        <div>
+          <div class="empty-state-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+          </div>
+          <p class="empty-state-title">All clear</p>
+          <p>No alerts match these filters.</p>
+        </div>
       </div>
     </div>
   </div>
@@ -124,16 +128,6 @@ const deleteAlert = async (id) => {
   await fetchAlerts()
 }
 
-const getBorderClass = (severity) => {
-  const classes = {
-    critical: 'border-red-500',
-    high: 'border-orange-500',
-    medium: 'border-yellow-500',
-    low: 'border-green-500',
-    info: 'border-blue-500'
-  }
-  return classes[severity] || 'border-slate-500'
-}
 
 const formatDate = (dateStr) => {
   return new Date(dateStr).toLocaleString()

@@ -1,16 +1,18 @@
 <template>
-  <div class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 w-96 max-w-[calc(100vw-2rem)]" aria-live="assertive">
+  <div class="toast-stack" aria-live="assertive">
     <div
       v-for="t in toasts"
       :key="t.id"
       role="alert"
-      class="flex items-start gap-3 rounded-lg border px-4 py-3 text-sm shadow-lg"
-      :class="t.type === 'error'
-        ? 'bg-red-950/90 border-red-700 text-red-100'
-        : 'bg-emerald-950/90 border-emerald-700 text-emerald-100'"
+      class="toast"
+      :class="t.type === 'error' ? 'toast-error' : 'toast-success'"
     >
+      <svg v-if="t.type === 'error'" class="toast-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+      <svg v-else class="toast-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>
       <span class="flex-1">{{ t.message }}</span>
-      <button class="opacity-70 hover:opacity-100" aria-label="Dismiss" @click="dismiss(t.id)">✕</button>
+      <button class="toast-close" type="button" aria-label="Dismiss" @click="dismiss(t.id)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
+      </button>
     </div>
   </div>
 </template>

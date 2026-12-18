@@ -1,60 +1,64 @@
 <template>
-  <div v-if="scan" class="space-y-6">
+  <div v-if="scan" class="space-y-5">
     <!-- Header -->
-    <div class="glass-card p-6">
-      <div class="flex items-start justify-between">
-        <div>
-          <h2 class="text-2xl font-bold mb-2">{{ scan.name }}</h2>
-          <div class="flex items-center gap-4 text-slate-400">
-            <span>Target: {{ scan.target }}</span>
+    <section class="glass-card p-5">
+      <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+        <div class="min-w-0">
+          <router-link to="/scans" class="btn-text mb-2 text-slate-400">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+            All scans
+          </router-link>
+          <h2 class="text-xl font-semibold tracking-tight mb-2 break-words">{{ scan.name }}</h2>
+          <div class="flex flex-wrap items-center gap-3 text-sm text-slate-400">
             <span :class="['badge', `badge-${scan.status}`]">{{ scan.status }}</span>
+            <span>Target <b class="font-medium text-slate-300">{{ scan.target }}</b></span>
           </div>
         </div>
-        
-        <div class="flex gap-3">
-          <button @click="generateReport('html')" class="btn-primary">
-            Download Report
-          </button>
-          <button @click="generateReport('csv')" class="btn-secondary">
-            Export CSV
+
+        <div class="flex gap-2 shrink-0">
+          <button @click="generateReport('csv')" class="btn-secondary" type="button">Export CSV</button>
+          <button @click="generateReport('html')" class="btn-primary" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+            Download report
           </button>
         </div>
       </div>
-      
+
       <!-- Stats -->
-      <div class="grid grid-cols-5 gap-4 mt-6">
-        <div class="text-center">
-          <p class="text-3xl font-bold text-red-400">{{ scan.critical_count }}</p>
-          <p class="text-sm text-slate-400">Critical</p>
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-5 pt-5 border-t border-slate-800">
+        <div>
+          <p class="metric-value text-red-400">{{ scan.critical_count }}</p>
+          <p class="metric-label">Critical</p>
         </div>
-        <div class="text-center">
-          <p class="text-3xl font-bold text-orange-400">{{ scan.high_count }}</p>
-          <p class="text-sm text-slate-400">High</p>
+        <div>
+          <p class="metric-value text-orange-400">{{ scan.high_count }}</p>
+          <p class="metric-label">High</p>
         </div>
-        <div class="text-center">
-          <p class="text-3xl font-bold text-yellow-400">{{ scan.medium_count }}</p>
-          <p class="text-sm text-slate-400">Medium</p>
+        <div>
+          <p class="metric-value text-yellow-400">{{ scan.medium_count }}</p>
+          <p class="metric-label">Medium</p>
         </div>
-        <div class="text-center">
-          <p class="text-3xl font-bold text-green-400">{{ scan.low_count }}</p>
-          <p class="text-sm text-slate-400">Low</p>
+        <div>
+          <p class="metric-value text-green-400">{{ scan.low_count }}</p>
+          <p class="metric-label">Low</p>
         </div>
-        <div class="text-center">
-          <p class="text-3xl font-bold" :class="getRiskClass(scan.risk_score)">
-            {{ scan.risk_score?.toFixed(1) }}
+        <div>
+          <p class="metric-value" :class="getRiskClass(scan.risk_score)">
+            {{ scan.risk_score?.toFixed(1) }}<span class="text-sm text-slate-500 font-medium"> / 10</span>
           </p>
-          <p class="text-sm text-slate-400">Risk Score</p>
+          <p class="metric-label">Risk score</p>
         </div>
       </div>
-    </div>
+    </section>
 
     <!-- Findings -->
-    <div class="glass-card p-6">
-      <div class="flex items-center justify-between mb-4">
-        <h3 class="text-lg font-semibold">Findings ({{ findings.length }})</h3>
-        
-        <select v-model="severityFilter" class="input-field">
-          <option value="">All Severities</option>
+    <section class="glass-card p-5">
+      <div class="card-header flex-wrap">
+        <h3 class="card-title">Findings <span class="num text-slate-500 font-medium">{{ findings.length }}</span></h3>
+
+        <label for="finding-severity-filter" class="sr-only">Filter by severity</label>
+        <select id="finding-severity-filter" v-model="severityFilter" class="input-field text-[13px]">
+          <option value="">All severities</option>
           <option value="critical">Critical</option>
           <option value="high">High</option>
           <option value="medium">Medium</option>
@@ -62,49 +66,53 @@
           <option value="info">Info</option>
         </select>
       </div>
-      
-      <div class="space-y-4">
-        <div 
-          v-for="finding in filteredFindings" 
+
+      <div class="space-y-3">
+        <article
+          v-for="finding in filteredFindings"
           :key="finding.id"
-          class="p-4 bg-slate-800 rounded-lg border-l-4"
-          :class="getBorderClass(finding.severity)"
+          class="item-card"
+          :class="`item-card-${finding.severity}`"
         >
-          <div class="flex items-start justify-between">
-            <div class="flex-1">
-              <div class="flex items-center gap-2 mb-2">
-                <span :class="['badge', `badge-${finding.severity}`]">{{ finding.severity }}</span>
-                <h4 class="font-semibold">{{ finding.title }}</h4>
-              </div>
-              <p class="text-slate-400 text-sm mb-2">{{ finding.description }}</p>
-              
-              <div v-if="finding.evidence" class="mt-2">
-                <p class="text-xs text-slate-500 mb-1">Evidence:</p>
-                <pre class="text-xs bg-dark-200 p-2 rounded overflow-x-auto">{{ finding.evidence }}</pre>
-              </div>
-              
-              <div v-if="finding.recommendation" class="mt-2 text-sm text-green-400">
-                💡 {{ finding.recommendation }}
-              </div>
-              
-              <div class="flex gap-4 mt-3 text-xs text-slate-500">
-                <span v-if="finding.port">Port: {{ finding.port }}</span>
-                <span v-if="finding.service">Service: {{ finding.service }}</span>
-                <span v-if="finding.cve_id">{{ finding.cve_id }}</span>
-              </div>
+          <div class="flex flex-wrap items-center gap-2 mb-1.5">
+            <span :class="['badge', `badge-${finding.severity}`]">{{ finding.severity }}</span>
+            <h4 class="font-semibold text-[15px]">{{ finding.title }}</h4>
+          </div>
+          <p class="text-slate-400 text-sm leading-relaxed">{{ finding.description }}</p>
+
+          <div v-if="finding.evidence" class="mt-3">
+            <p class="text-xs font-medium text-slate-500">Evidence</p>
+            <pre class="evidence">{{ finding.evidence }}</pre>
+          </div>
+
+          <div v-if="finding.recommendation" class="recommendation">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0012 3z"/></svg>
+            <span><span class="sr-only">Recommendation: </span>{{ finding.recommendation }}</span>
+          </div>
+
+          <div v-if="finding.port || finding.service || finding.cve_id" class="item-meta mt-3">
+            <span v-if="finding.port">Port <b class="num">{{ finding.port }}</b></span>
+            <span v-if="finding.service">Service <b>{{ finding.service }}</b></span>
+            <span v-if="finding.cve_id"><b>{{ finding.cve_id }}</b></span>
+          </div>
+        </article>
+
+        <div v-if="filteredFindings.length === 0" class="empty-state">
+          <div>
+            <div class="empty-state-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
             </div>
+            <p class="empty-state-title">{{ findings.length ? 'No matching findings' : 'No findings' }}</p>
+            <p>{{ findings.length ? 'Try a different severity filter.' : 'This scan found nothing to report.' }}</p>
           </div>
         </div>
-        
-        <div v-if="filteredFindings.length === 0" class="text-center py-8 text-slate-400">
-          No findings match the filter.
-        </div>
       </div>
-    </div>
+    </section>
   </div>
-  
-  <div v-else class="text-center py-12 text-slate-400">
-    Loading scan details...
+
+  <div v-else class="space-y-5" aria-busy="true">
+    <div class="skeleton h-44"></div>
+    <div class="skeleton h-72"></div>
   </div>
 </template>
 
@@ -167,16 +175,6 @@ const getRiskClass = (score) => {
   return 'text-green-400'
 }
 
-const getBorderClass = (severity) => {
-  const classes = {
-    critical: 'border-red-500',
-    high: 'border-orange-500',
-    medium: 'border-yellow-500',
-    low: 'border-green-500',
-    info: 'border-blue-500'
-  }
-  return classes[severity] || 'border-slate-500'
-}
 
 onMounted(() => { fetchScan(); poll() })
 onUnmounted(() => clearTimeout(pollTimer))

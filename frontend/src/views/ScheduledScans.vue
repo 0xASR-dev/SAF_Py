@@ -1,103 +1,99 @@
 <template>
-  <div class="space-y-6">
+  <div class="space-y-5">
     <!-- Header -->
-    <div class="flex items-center justify-between">
-      <h3 class="text-lg font-semibold">Scheduled Scans</h3>
-      <button @click="showCreateModal = true" class="btn-primary">
-        + New Schedule
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h3 class="card-title">Recurring scans</h3>
+        <p class="card-subtitle">Run checks automatically on a cron schedule.</p>
+      </div>
+      <button @click="showCreateModal = true" class="btn-primary" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        New schedule
       </button>
     </div>
 
     <!-- Scheduled Scans List -->
-    <div class="space-y-4">
-      <div 
-        v-for="schedule in schedules" 
-        :key="schedule.id"
-        class="glass-card p-4"
-      >
-        <div class="flex items-center justify-between">
-          <div>
-            <h4 class="font-semibold">{{ schedule.name }}</h4>
-            <p class="text-sm text-slate-400">{{ schedule.target }}</p>
-            <div class="flex gap-4 mt-2 text-xs text-slate-500">
-              <span>Type: {{ schedule.scan_type }}</span>
-              <span>Cron: {{ schedule.cron_expression }}</span>
-              <span>Runs: {{ schedule.run_count }}</span>
+    <div class="space-y-3">
+      <article v-for="schedule in schedules" :key="schedule.id" class="item-card">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div class="min-w-0">
+            <h4 class="font-semibold text-[15px]">{{ schedule.name }}</h4>
+            <p class="text-sm text-slate-400 mt-0.5 truncate">{{ schedule.target }}</p>
+            <div class="item-meta mt-2.5">
+              <span class="badge badge-info">{{ schedule.scan_type.replace(/_/g, ' ') }}</span>
+              <span>Cron <b class="font-mono">{{ schedule.cron_expression }}</b></span>
+              <span>Runs <b class="num">{{ schedule.run_count }}</b></span>
             </div>
           </div>
-          
-          <div class="flex items-center gap-4">
-            <div class="text-right text-sm">
-              <p v-if="schedule.last_run_at" class="text-slate-400">
-                Last: {{ formatDate(schedule.last_run_at) }}
-              </p>
-              <p v-if="schedule.next_run_at" class="text-slate-300">
-                Next: {{ formatDate(schedule.next_run_at) }}
-              </p>
-            </div>
-            
-            <button 
+
+          <div class="flex flex-wrap items-center gap-5">
+            <dl class="text-xs text-slate-500 md:text-right space-y-0.5">
+              <div v-if="schedule.last_run_at"><dt class="inline">Last </dt><dd class="inline text-slate-400">{{ formatDate(schedule.last_run_at) }}</dd></div>
+              <div v-if="schedule.next_run_at"><dt class="inline">Next </dt><dd class="inline text-slate-300">{{ formatDate(schedule.next_run_at) }}</dd></div>
+            </dl>
+
+            <button
+              type="button"
+              role="switch"
+              class="switch"
+              :aria-checked="String(!!schedule.is_active)"
               @click="toggleSchedule(schedule.id)"
-              :class="schedule.is_active ? 'bg-green-600' : 'bg-slate-600'"
-              class="px-4 py-2 rounded-lg text-sm"
             >
-              {{ schedule.is_active ? 'Active' : 'Paused' }}
+              <span class="switch-track" aria-hidden="true"></span>
+              <span class="w-12 text-left">{{ schedule.is_active ? 'Active' : 'Paused' }}</span>
             </button>
-            
-            <button 
-              @click="deleteSchedule(schedule.id)"
-              class="text-red-400 hover:text-red-300"
-            >
-              Delete
-            </button>
+
+            <button @click="deleteSchedule(schedule.id)" class="btn-text btn-text-danger" type="button">Delete</button>
           </div>
         </div>
-      </div>
-      
+      </article>
+
       <div v-if="schedules.length === 0" class="glass-card empty-state">
         <div>
           <div class="empty-state-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></svg>
           </div>
-          <p>No schedules. Create one to automate security checks.</p>
+          <p class="empty-state-title">No schedules yet</p>
+          <p>Create one to automate security checks.</p>
         </div>
       </div>
     </div>
 
     <!-- Create Modal -->
-    <div v-if="showCreateModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div class="glass-card p-6 w-full max-w-md">
-        <h3 class="text-lg font-semibold mb-4">New Scheduled Scan</h3>
-        
+    <div v-if="showCreateModal" class="modal-backdrop" @click.self="showCreateModal = false">
+      <div class="modal-panel max-w-md" role="dialog" aria-modal="true" aria-labelledby="schedule-title">
+        <h3 id="schedule-title" class="modal-title">New scheduled scan</h3>
+        <p class="modal-subtitle">The scan runs every time the cron expression matches.</p>
+
         <form @submit.prevent="createSchedule" class="space-y-4">
           <div>
-            <label for="schedule-name" class="block text-sm text-slate-400 mb-1">Name</label>
-            <input id="schedule-name" v-model="newSchedule.name" type="text" class="input-field w-full" required>
+            <label for="schedule-name" class="field-label">Name</label>
+            <input id="schedule-name" v-model="newSchedule.name" type="text" class="input-field w-full" placeholder="Nightly port scan" required ref="firstField">
           </div>
-          
+
           <div>
-            <label for="schedule-target" class="block text-sm text-slate-400 mb-1">Target</label>
+            <label for="schedule-target" class="field-label">Target</label>
             <input id="schedule-target" v-model="newSchedule.target" type="text" class="input-field w-full" placeholder="192.168.1.1" required>
           </div>
-          
+
           <div>
-            <label for="schedule-type" class="block text-sm text-slate-400 mb-1">Scan Type</label>
+            <label for="schedule-type" class="field-label">Scan type</label>
             <select id="schedule-type" v-model="newSchedule.scan_type" class="input-field w-full">
-              <option value="port_scan">Port Scan</option>
-              <option value="vulnerability_scan">Vulnerability Scan</option>
-              <option value="full_scan">Full Scan</option>
+              <option value="port_scan">Port scan</option>
+              <option value="vulnerability_scan">Vulnerability scan</option>
+              <option value="full_scan">Full scan</option>
             </select>
           </div>
-          
+
           <div>
-            <label for="schedule-cron" class="block text-sm text-slate-400 mb-1">Cron Expression</label>
-            <input id="schedule-cron" v-model="newSchedule.cron_expression" type="text" class="input-field w-full" placeholder="0 0 * * *">
-            <p class="text-xs text-slate-500 mt-1">Example: "0 0 * * *" = Daily at midnight</p>
+            <label for="schedule-cron" class="field-label">Cron expression</label>
+            <input id="schedule-cron" v-model="newSchedule.cron_expression" type="text" class="input-field w-full font-mono" placeholder="0 0 * * *">
+            <p class="field-hint"><code class="text-slate-300">0 0 * * *</code> runs daily at midnight.</p>
           </div>
-          
-          <div class="flex gap-3 pt-4">
-            <button type="submit" class="btn-primary flex-1">Create</button>
-            <button type="button" @click="showCreateModal = false" class="btn-secondary flex-1">Cancel</button>
+
+          <div class="modal-actions">
+            <button type="button" @click="showCreateModal = false" class="btn-secondary">Cancel</button>
+            <button type="submit" class="btn-primary">Create schedule</button>
           </div>
         </form>
       </div>
@@ -106,12 +102,16 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watch, nextTick } from 'vue'
+import { onKeyStroke } from '@vueuse/core'
 import { scheduledAPI } from '../api'
 import { notifyError } from '../notify'
 
 const schedules = ref([])
 const showCreateModal = ref(false)
+const firstField = ref(null)
+watch(showCreateModal, async (open) => { if (open) { await nextTick(); firstField.value?.focus() } })
+onKeyStroke('Escape', () => { showCreateModal.value = false })
 const newSchedule = ref({
   name: '',
   target: '',

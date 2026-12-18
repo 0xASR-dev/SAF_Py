@@ -8,8 +8,8 @@
         <div><strong>SAF-Py</strong><span>Security operations</span></div>
       </div>
       <div class="auth-story-copy">
-        <h1>Security work,<br>in one view.</h1>
-        <p>Run scans, track findings, and keep security activity visible across your workspace.</p>
+        <h1>See risk.<br>Take action.</h1>
+        <p>Scans, findings, alerts, and scheduled checks in one focused workspace.</p>
       </div>
       <div class="auth-story-foot">Security Automation Framework</div>
     </section>
@@ -20,26 +20,26 @@
         <p>Set up your SAF-Py workspace.</p>
         <form @submit.prevent="handleRegister" class="space-y-4">
         <div>
-          <label for="register-email" class="block text-sm text-slate-300 mb-1">Email</label>
+          <label for="register-email" class="field-label">Email</label>
           <input id="register-email" v-model="form.email" type="email" class="input-field w-full h-11" autocomplete="email" required>
         </div>
         
         <div>
-          <label for="register-username" class="block text-sm text-slate-300 mb-1">Username</label>
+          <label for="register-username" class="field-label">Username</label>
           <input id="register-username" v-model="form.username" type="text" class="input-field w-full h-11" autocomplete="username" required>
         </div>
         
         <div>
-          <label for="register-full-name" class="block text-sm text-slate-300 mb-1">Full name</label>
+          <label for="register-full-name" class="field-label">Full name</label>
           <input id="register-full-name" v-model="form.full_name" type="text" class="input-field w-full h-11" autocomplete="name">
         </div>
         
         <div>
-          <label for="register-password" class="block text-sm text-slate-300 mb-1">Password</label>
+          <label for="register-password" class="field-label">Password</label>
           <input id="register-password" v-model="form.password" type="password" class="input-field w-full h-11" autocomplete="new-password" required>
         </div>
         
-        <div v-if="error" class="rounded-lg border border-red-400/20 bg-red-400/10 px-3 py-2 text-red-300 text-sm" role="alert">
+        <div v-if="error" class="form-error" role="alert">
           {{ error }}
         </div>
         
@@ -48,7 +48,7 @@
         </div>
         
         <button type="submit" class="btn-primary w-full h-11" :disabled="loading">
-          {{ loading ? 'Creating...' : 'Register' }}
+          {{ loading ? 'Creating account…' : 'Create account' }}
         </button>
         </form>
         <p class="text-center text-slate-400 text-sm mt-6">

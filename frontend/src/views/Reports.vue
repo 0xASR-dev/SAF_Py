@@ -1,53 +1,65 @@
 <template>
-  <div class="space-y-6">
-    <div class="glass-card p-6">
-      <h3 class="text-lg font-semibold mb-1">Reports</h3>
-      <p class="text-slate-400 text-sm">
+  <div class="space-y-5">
+    <div>
+      <h3 class="card-title">Scan reports</h3>
+      <p class="card-subtitle">
         Generate an HTML, JSON or CSV report for any completed scan, or download one generated earlier.
       </p>
     </div>
 
-    <div v-if="loading" class="text-slate-400">Loading completed scans...</div>
-
-    <div v-else-if="!scans.length" class="glass-card p-6 text-slate-400">
-      No completed scans yet. <router-link to="/scans" class="text-primary-400 hover:underline">Run a scan</router-link> first.
+    <div v-if="loading" class="space-y-3" aria-busy="true">
+      <div v-for="i in 2" :key="i" class="skeleton h-28"></div>
     </div>
 
-    <div v-for="scan in scans" :key="scan.id" class="glass-card p-6">
-      <div class="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <router-link :to="`/scans/${scan.id}`" class="text-white font-medium hover:underline">{{ scan.name }}</router-link>
-          <p class="text-sm text-slate-400">
-            {{ scan.scan_type.replace(/_/g, ' ') }} · {{ scan.total_findings }} findings ·
-            risk {{ scan.risk_score.toFixed(1) }}/10 · {{ new Date(scan.created_at).toLocaleString() }}
-          </p>
+    <div v-else-if="!scans.length" class="glass-card empty-state">
+      <div>
+        <div class="empty-state-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M6 3h9l3 3v15H6z"/><path d="M15 3v4h4M9 12h6M9 16h6"/></svg>
         </div>
-        <div class="flex gap-2">
+        <p class="empty-state-title">No completed scans yet</p>
+        <p><router-link to="/scans" class="btn-text">Run a scan</router-link> first, then come back here.</p>
+      </div>
+    </div>
+
+    <section v-for="scan in scans" :key="scan.id" class="glass-card p-5">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="min-w-0">
+          <router-link :to="`/scans/${scan.id}`" class="font-semibold text-[15px] hover:text-primary-400">{{ scan.name }}</router-link>
+          <div class="item-meta mt-1.5">
+            <span class="badge badge-info">{{ scan.scan_type.replace(/_/g, ' ') }}</span>
+            <span><b class="num">{{ scan.total_findings }}</b> findings</span>
+            <span>Risk <b class="num">{{ scan.risk_score.toFixed(1) }} / 10</b></span>
+            <span>{{ new Date(scan.created_at).toLocaleString() }}</span>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-2">
           <button
             v-for="format in formats"
             :key="format"
-            class="btn-secondary text-sm"
+            class="btn-secondary"
+            type="button"
             :disabled="busy === `${scan.id}-${format}`"
             @click="generate(scan.id, format)"
           >
-            {{ busy === `${scan.id}-${format}` ? 'Generating...' : `New ${format.toUpperCase()}` }}
+            {{ busy === `${scan.id}-${format}` ? 'Generating…' : `New ${format.toUpperCase()}` }}
           </button>
         </div>
       </div>
 
-      <ul v-if="reports[scan.id]?.length" class="mt-4 divide-y divide-slate-800 text-sm">
-        <li v-for="r in reports[scan.id]" :key="r.filename" class="flex items-center justify-between py-2">
-          <span class="text-slate-300">{{ r.filename }}</span>
-          <span class="flex items-center gap-4 text-slate-500">
-            {{ (r.size / 1024).toFixed(1) }} KB · {{ new Date(r.created_at).toLocaleString() }}
-            <button class="text-primary-400 hover:underline" @click="download(scan.id, r.format)">
-              Download latest {{ r.format.toUpperCase() }}
+      <ul v-if="reports[scan.id]?.length" class="mt-4 border-t border-slate-800 divide-y divide-slate-800 text-sm">
+        <li v-for="r in reports[scan.id]" :key="r.filename" class="flex flex-wrap items-center justify-between gap-2 py-2.5">
+          <span class="font-mono text-[13px] text-slate-300 truncate">{{ r.filename }}</span>
+          <span class="flex items-center gap-4 text-slate-500 text-xs">
+            <span class="num">{{ (r.size / 1024).toFixed(1) }} KB · {{ new Date(r.created_at).toLocaleString() }}</span>
+            <button class="btn-text" type="button" @click="download(scan.id, r.format)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+              {{ r.format.toUpperCase() }}
             </button>
           </span>
         </li>
       </ul>
-      <p v-else class="mt-4 text-sm text-slate-500">No reports generated for this scan yet.</p>
-    </div>
+      <p v-else class="mt-4 pt-4 border-t border-slate-800 text-sm text-slate-500">No reports generated for this scan yet.</p>
+    </section>
   </div>
 </template>
 
